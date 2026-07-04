@@ -3,9 +3,9 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-1.2.0-brightgreen.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Version-1.3.0-brightgreen.svg" alt="Version">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="License"></a>
-  <img src="https://img.shields.io/badge/Claude_Code-Plugin-purple.svg" alt="Claude Code Plugin">
+  <img src="https://img.shields.io/badge/Claude_Code_%2B_OpenCode-Harness-purple.svg" alt="Claude Code and OpenCode Harness">
   <img src="https://img.shields.io/badge/Patterns-6_Architectures-orange.svg" alt="6 Architecture Patterns">
   <img src="https://img.shields.io/badge/Mode-Agent_Teams-green.svg" alt="Agent Teams">
   <a href="https://github.com/revfactory/harness/stargazers"><img src="https://img.shields.io/github/stars/revfactory/harness?style=social" alt="GitHub Stars"></a>
@@ -14,18 +14,18 @@
 <p align="center">
   <a href="#カテゴリー--harness-はどこに位置するか"><img src="https://img.shields.io/badge/Layer-L3%20Meta--Factory-orange" alt="Layer"></a>
   <a href="#カテゴリー--harness-はどこに位置するか"><img src="https://img.shields.io/badge/Sub--layer-Team--Architecture%20Factory-teal" alt="Sub-layer"></a>
-  <a href="#"><img src="https://img.shields.io/badge/README-EN%20%7C%20KO%20%7C%20JA-lightgrey" alt="i18n"></a>
+  <a href="#"><img src="https://img.shields.io/badge/README-EN%20%7C%20ZH%20%7C%20JA-lightgrey" alt="i18n"></a>
 </p>
 
-# Harness — Claude Code のためのチームアーキテクチャファクトリー
+# Harness — Claude Code と OpenCode のためのチームアーキテクチャファクトリー
 
-[English](README.md) | [한국어](README_KO.md) | **日本語**
+[English](README.md) | [中文](README_KO.md) | **日本語**
 
-> **Harness は Claude Code 向けのチームアーキテクチャファクトリーです。** **「ハーネスを構成して」** (日本語) ·  **"build a harness for this project"** (English) · **"하네스 구성해줘"** (한국어) と伝えるだけで、プラグインがドメイン記述をエージェントチームとそのチームが使うスキルへと変換します — あらかじめ定義された 6 種類のチームアーキテクチャパターンから 1 つを選んで。
+> **Harness は Claude Code と OpenCode 向けのチームアーキテクチャファクトリーです。** **「ハーネスを構成して」** (日本語) · **"配置 harness"** (中文) · **"build a harness for this project"** (English) と伝えるだけで、ドメイン記述をエージェントチームとそのチームが使うスキルへと変換します — あらかじめ定義された 6 種類のチームアーキテクチャパターンから 1 つを選んで。
 
 ## 概要
 
-Harnessは、Claude Codeのエージェントチームシステムを活用し、複雑なタスクを専門エージェントチームに分解・統制するアーキテクチャツールです。「ハーネスを構成して」と伝えるだけで、ドメインに適したエージェント定義（`.claude/agents/`）とスキル（`.claude/skills/`）を自動生成します。
+Harnessは、複雑なタスクを専門エージェントチームに分解・統制するアーキテクチャツールです。Claude Codeでは`.claude/agents/`、`.claude/skills/`、`CLAUDE.md`を生成し、OpenCodeでは`.opencode/agents/`、`.opencode/skills/`、`AGENTS.md`、必要に応じて`.opencode/commands/`を生成します。OpenCode経路では中国語プロンプトと中国語のユーザー向けagent/skill本文をサポートします。
 
 ## カテゴリー — Harness はどこに位置するか
 
@@ -60,7 +60,7 @@ Harness は Claude Code エコシステムの **L3 Meta-Factory** 層 — 他の
                                         └───────────────┘
 ```
 
-これを **ハーネス進化メカニズム (Harness Evolution Mechanism; KR: 하네스 진화 메커니즘)** と呼びます。
+これを **ハーネス進化メカニズム (Harness Evolution Mechanism; 中文: harness 演化机制)** と呼びます。
 
 ## ワークフロー
 
@@ -69,9 +69,9 @@ Phase 1: ドメイン分析
     ↓
 Phase 2: チームアーキテクチャ設計（Agent Teams vs サブエージェント）
     ↓
-Phase 3: エージェント定義の生成（.claude/agents/）
+Phase 3: エージェント定義の生成（.claude/agents/ または .opencode/agents/）
     ↓
-Phase 4: スキル生成（.claude/skills/）
+Phase 4: スキル生成（.claude/skills/ または .opencode/skills/）
     ↓
 Phase 5: 統合とオーケストレーション
     ↓
@@ -80,24 +80,41 @@ Phase 6: 検証とテスト
 
 ## インストール
 
-### マーケットプレイス経由
+### Claude Code マーケットプレイス経由
+
+Claude Code の対話式コマンド入力で実行します：
 
 #### マーケットプレイスの追加
-```shell
+```text
 /plugin marketplace add revfactory/harness
 ```
 
 #### プラグインのインストール
-```shell
-/plugin install harness-marketplace
+```text
+/plugin install harness@harness-marketplace
 ```
 
-### グローバルスキルとして直接インストール
+### Claude Code グローバルスキルとしてインストール
 
 ```shell
 # skillsディレクトリを ~/.claude/skills/harness/ にコピー
 cp -r skills/harness ~/.claude/skills/harness
 ```
+
+### OpenCode プロジェクトインストール
+
+このリポジトリのルートで OpenCode を実行すると、同梱の `opencode.json` が `AGENTS.md` と `skills/harness/SKILL.md` を読み込みます。
+
+`.claude-plugin/` ディレクトリは Claude Code marketplace/plugin 用の配布面であり、OpenCode runtime discovery には使われません。
+
+```shell
+opencode
+/harness 为这个项目配置一个代码审查团队
+```
+
+### OpenCode ユーザーディレクトリへのインストール
+
+複数プロジェクトで Harness を使う場合は、`skills/harness/` を `~/.config/opencode/skills/harness/` にインストールします。詳しくは [docs/opencode-user-install.md](docs/opencode-user-install.md) を参照してください。
 
 ## プラグイン構成
 
@@ -105,6 +122,11 @@ cp -r skills/harness ~/.claude/skills/harness
 harness/
 ├── .claude-plugin/
 │   └── plugin.json                 # プラグインマニフェスト
+├── opencode.json                   # OpenCode プロジェクト設定
+├── AGENTS.md                       # OpenCode プロジェクト指示
+├── .opencode/
+│   └── commands/
+│       └── harness.md              # OpenCode command entry
 ├── skills/
 │   └── harness/
 │       ├── SKILL.md                # メインスキル定義（6フェーズワークフロー）
@@ -120,7 +142,7 @@ harness/
 
 ## 使い方
 
-Claude Codeで以下のように呼び出します：
+Claude Code または OpenCode で以下のように呼び出します：
 
 ```
 Build a harness for this project
@@ -132,8 +154,9 @@ Set up a harness
 
 | モード | 説明 | 推奨ケース |
 |--------|------|------------|
-| **Agent Teams**（デフォルト） | TeamCreate + SendMessage + TaskCreate | エージェント2名以上、コラボレーションが必要な場合 |
-| **サブエージェント** | Agentツール直接呼び出し | 単発タスク、エージェント間通信不要の場合 |
+| **Claude Code Agent Teams** | TeamCreate + SendMessage + TaskCreate | Claude Codeでエージェント2名以上の協調が必要な場合 |
+| **Claude Code サブエージェント** | Agentツール直接呼び出し | Claude Codeの単発タスク、エージェント間通信不要の場合 |
+| **OpenCode オーケストレーター + subagents** | primary orchestrator + `.opencode/agents/` + `_workspace/` file handoffs | OpenCodeプロジェクトと中国語優先ワークフロー |
 
 <p align="center">
   <img src="harness_team.png" alt="Harness Agent Team" width="500">
@@ -167,11 +190,15 @@ your-project/
 │       └── build/
 │           ├── SKILL.md
 │           └── references/
+└── .opencode/        # OpenCode runtime を選択した場合
+    ├── agents/
+    ├── commands/
+    └── skills/
 ```
 
 ## ユースケース — そのまま使えるプロンプト
 
-Harnessインストール後、以下のプロンプトをClaude Codeにコピーしてお使いください：
+Harnessインストール後、以下のプロンプトをClaude CodeまたはOpenCodeにコピーしてお使いください：
 
 **ディープリサーチ**
 ```
@@ -231,7 +258,7 @@ A/B test plans with iterative quality review.
 
 ## 共存 — Harness と隣人たち
 
-Harness は Claude Code / エージェントフレームワークのエコシステムで一人ではありません。以下のリポジトリは隣接する層に位置しており、いずれも「X は ···、Harness は ···」という並列構造で記述されているため、用途に応じて選んだり、複数を組み合わせて利用できます。
+Harness は Claude Code / OpenCode / エージェントフレームワークのエコシステムで一人ではありません。以下のリポジトリは隣接する層に位置しており、いずれも「X は ···、Harness は ···」という並列構造で記述されているため、用途に応じて選んだり、複数を組み合わせて利用できます。
 
 | リポジトリ | 相手のポジション | Harness との関係 |
 |------------|------------------|------------------|
@@ -265,7 +292,8 @@ Harness は Claude Code / エージェントフレームワークのエコシス
 
 ## 要件
 
-- [Agent Teams機能の有効化](https://code.claude.com/docs/en/agent-teams)：`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`
+- Claude Code Agent Teams経路: [Agent Teams機能の有効化](https://code.claude.com/docs/en/agent-teams)：`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`
+- OpenCode経路: OpenCodeのプロジェクト設定を使い、Claude Codeの実験フラグは不要です。
 
 ## FAQ
 
@@ -291,9 +319,9 @@ Harness は Claude Code / エージェントフレームワークのエコシス
 </details>
 
 <details>
-<summary><b>Q3. 「Claude Code 専用」は狭すぎませんか？ Gemini・Codex は？</b></summary>
+<summary><b>Q3. Harness は Claude Code 専用ですか？ OpenCode・Gemini・Codex は？</b></summary>
 
-**A.** 現時点で公式のランタイムは Claude Code のみです。同一コンセプトの Codex 移植 [SaehwanPark/meta-harness](https://github.com/SaehwanPark/meta-harness) がすでに公開されており、既存の Codex チームはそちらから開始できます。Harness は「Claude Code ネイティブ・深く」を選択しており、クロスランタイムの需要は共存リポジトリ（meta-harness、harness-init、OpenRig）との連携計画としてロードマップに反映される予定です。
+**A.** 現在 Harness は Claude Code と OpenCode をサポートしています。Claude Code は元のプラグインランタイムであり、公開 A/B 測定の基準です。OpenCode サポートは `opencode.json`、`AGENTS.md`、`.opencode/agents/`、`.opencode/skills/`、`_workspace/` によるファイルベースのオーケストレーションを使います。Codex には同一コンセプトの移植 [SaehwanPark/meta-harness](https://github.com/SaehwanPark/meta-harness) がすでに公開されています。
 
 **Evidence:**
 - Codex 移植: [github.com/SaehwanPark/meta-harness](https://github.com/SaehwanPark/meta-harness)

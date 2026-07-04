@@ -14,23 +14,38 @@ body:
 
         **Triage SLA:** we aim to label new issues within 48h and respond substantively within 72h on business days (see [CONTRIBUTING.md](../../CONTRIBUTING.md)).
 
-  - type: input
-    id: claude-code-version
+  - type: dropdown
+    id: runtime
     attributes:
-      label: Claude Code version
-      description: Output of `claude --version` (e.g. `2.3.1`)
-      placeholder: "2.x.y"
+      label: Runtime
+      description: Which runtime were you using?
+      options:
+        - "Claude Code"
+        - "OpenCode"
+        - "Both / migration"
+        - "I don't know"
+    validations:
+      required: true
+
+  - type: input
+    id: runtime-version
+    attributes:
+      label: Runtime version
+      description: Output of `claude --version` or `opencode --version`
+      placeholder: "Claude Code 2.x.y / OpenCode x.y.z"
     validations:
       required: true
 
   - type: dropdown
     id: experimental-flag
     attributes:
-      label: Experimental Agent Teams flag state
-      description: Is `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` set in the shell where you hit this bug?
+      label: Claude Code experimental flag / OpenCode config state
+      description: For Claude Code, is `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` set? For OpenCode, is `opencode.json` loaded from the project root?
       options:
-        - "Yes, flag is set to 1"
-        - "No, flag is unset"
+        - "Claude Code: flag is set to 1"
+        - "Claude Code: flag is unset"
+        - "OpenCode: project opencode.json is loaded"
+        - "OpenCode: no project opencode.json"
         - "I don't know / N/A"
     validations:
       required: true
@@ -41,9 +56,9 @@ body:
       label: Reproduction steps
       description: Minimal steps to reproduce. Commands, config, and inputs please.
       placeholder: |
-        1. `claude plugin marketplace add harness@harness`
-        2. `export CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`
-        3. `claude "build a harness for ..."`
+        1. Runtime: Claude Code or OpenCode
+        2. Command: `claude "build a harness for ..."` or `/harness 为这个项目配置...`
+        3. Existing files: `.claude/`, `.opencode/`, `CLAUDE.md`, `AGENTS.md`, `opencode.json`
         4. observe ...
     validations:
       required: true

@@ -1,6 +1,6 @@
 # Contributing to Harness
 
-Thanks for considering a contribution to **Harness** — a Claude Code meta-skill factory that designs agent teams and generates skills.
+Thanks for considering a contribution to **Harness** — a Claude Code and OpenCode meta-skill factory that designs agent teams and generates skills.
 
 This document covers: response SLAs, how to contribute, development setup, PR conventions, commit message rules, code of conduct, and maintainer list.
 
@@ -29,7 +29,7 @@ Different kinds of contributions go through different entry points. Pick the one
 ### Bug report
 
 - Open an issue using the **Bug report** form (`.github/ISSUE_TEMPLATE/bug_report.yml`).
-- Required: Claude Code version, `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` flag state, reproduction steps, expected vs actual, OS.
+- Required: runtime (Claude Code or OpenCode), runtime version, flag/config state, reproduction steps, expected vs actual, OS.
 - Small reproductions (< 30 lines) are ideal. If your repro needs a full project, link a public fork.
 
 ### Feature request
@@ -62,19 +62,20 @@ Different kinds of contributions go through different entry points. Pick the one
 
 ### Prerequisites
 
-- Claude Code `v2.x` (Agent Teams API required)
+- Claude Code `v2.x` for the Claude Code Agent Teams path
+- OpenCode for the OpenCode project-config path
 - Node.js `>= 18` (for local tooling used in CI)
 - Git
 
 ### Environment flag
 
-Harness currently requires Claude Code's experimental Agent Teams feature. Set the flag in your shell profile or per-session:
+Harness's Claude Code Agent Teams path currently requires Claude Code's experimental Agent Teams feature. Set the flag in your shell profile or per-session:
 
 ```bash
 export CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1
 ```
 
-We track this dependency in `docs/experimental-dependency.md` (if Anthropic promotes the flag to stable, we update the README within 72h per the SLA above).
+We track this dependency in `docs/experimental-dependency.md` (if Anthropic promotes the flag to stable, we update the README within 72h per the SLA above). The OpenCode path does not require this flag.
 
 ### Local plugin link
 
@@ -97,6 +98,15 @@ claude "build a harness for a fintech risk-assessment team"
 ```
 
 Scaffolded agents and skills land under `.claude/agents/` and `.claude/skills/` in the target project.
+
+### Running with OpenCode
+
+```bash
+opencode
+/harness 为这个项目配置一个代码审查团队
+```
+
+OpenCode scaffolded agents and skills land under `.opencode/agents/` and `.opencode/skills/`, with `AGENTS.md` as the project pointer. Chinese prompts and Chinese user-facing agent/skill content are supported; machine identifiers should stay lowercase-hyphen ASCII.
 
 ### Tests & lints
 
@@ -125,7 +135,7 @@ Use the `type/short-description` shape:
 
 ### Commit message language
 
-- **Korean and English are both accepted.** Write in whichever you are more precise in.
+- **Chinese and English are both accepted.** Write in whichever you are more precise in.
 - If the change will appear in the CHANGELOG or release notes, please also provide an English title in the PR description so downstream readers can follow.
 
 ### PR template
@@ -167,7 +177,7 @@ We follow a light variant of **Conventional Commits** that maps directly to SemV
 | `fix:` | **patch** (e.g. 1.2.3 → 1.2.4) | `fix: correct flag detection on zsh` |
 | `docs:` / `chore:` / `refactor:` / `test:` | no release bump | `docs: clarify Gemini roadmap` |
 
-- Korean summaries are fine: `feat: 전문가 풀 패턴에 분산 지표 추가`.
+- Chinese summaries are fine: `feat: 为 expert-pool 模式增加 variance metric`.
 - The `!` suffix (or `BREAKING CHANGE:` footer) is the **only** canonical major-version trigger. Please do not set it lightly.
 
 ### Release tagging
@@ -198,7 +208,7 @@ Report Code of Conduct violations privately to `robin.hwang@kakaocorp.com` with 
 | Role | Handle | Area |
 |------|--------|------|
 | Lead maintainer | [@revfactory](https://github.com/revfactory) | Project direction, releases, final review |
-| Contributor | [@hnts03](https://github.com/hnts03) | Skill templates, Korean documentation |
+| Contributor | [@hnts03](https://github.com/hnts03) | Skill templates, localized documentation |
 | Contributor | [@JunghwanNA](https://github.com/JunghwanNA) | Agent patterns, integration tests |
 | Contributor | [@shaun0927](https://github.com/shaun0927) | Tooling, CI, infra |
 

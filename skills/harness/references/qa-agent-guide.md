@@ -1,228 +1,278 @@
-# QA 에이전트 설계 가이드
+# QA Agent 设计指南
 
-빌드 하네스에 QA 에이전트를 포함할 때 참고하는 가이드. 실제 프로젝트(SatangSlide)에서 발견된 버그 패턴과 그 근본 원인 분석을 바탕으로, QA가 놓치기 쉬운 결함을 체계적으로 잡는 검증 방법론을 제공한다.
-
----
-
-## 목차
-
-1. QA 에이전트가 놓치는 결함의 패턴
-2. 통합 정합성 검증 (Integration Coherence Verification)
-3. QA 에이전트 설계 원칙
-4. 검증 체크리스트 템플릿
-5. QA 에이전트 정의 템플릿
+在构建类 harness 中加入 QA agent 时参考本指南。内容基于实际项目 SatangSlide 中发现的 bug 模式和根因分析，目标是让 QA 系统化捕获常被遗漏的集成缺陷。
 
 ---
 
-## 1. QA 에이전트가 놓치는 결함의 패턴
+## 目录
 
-### 1-1. 경계면 불일치 (Boundary Mismatch)
-
-가장 빈번한 결함. 두 컴포넌트가 각각 "올바르게" 구현되어 있지만, 연결 지점에서 계약이 어긋남.
-
-| 경계면 | 불일치 예시 | 놓치는 이유 |
-|--------|-----------|-----------|
-| API 응답 → 프론트 훅 | API가 `{ projects: [...] }` 반환, 훅이 `SlideProject[]` 기대 | 각각 개별 검증하면 정상, 교차 비교 안 함 |
-| API 응답 필드명 → 타입 정의 | API가 `thumbnailUrl`(camelCase), 타입이 `thumbnail_url`(snake_case) | TypeScript 제네릭으로 캐스팅하면 컴파일러가 못 잡음 |
-| 파일 경로 → 링크 href | 페이지가 `/dashboard/create`에 있는데 링크가 `/create`로 지정 | 파일 구조와 href를 교차 비교하지 않음 |
-| 상태 전이 맵 → 실제 status 업데이트 | 맵에 `generating_template → template_approved` 정의, 코드에서 전환 누락 | 맵 존재 확인만 하고, 모든 업데이트 코드를 추적하지 않음 |
-| API 엔드포인트 → 프론트 훅 | API 존재하지만 대응 훅 없음 (호출 안 됨) | API 목록과 훅 목록을 1:1 매핑하지 않음 |
-| 즉시 응답 → 비동기 결과 | API가 즉시 `{ status }` 반환, 프론트가 `data.failedIndices` 접근 | 동기/비동기 응답 구분 없이 타입만 확인 |
-
-### 1-2. 왜 정적 코드 리뷰로 못 잡나
-
-- **TypeScript 제네릭의 한계**: `fetchJson<SlideProject[]>()` — 런타임 응답이 `{ projects: [...] }`여도 컴파일 통과
-- **`npm run build` 통과 ≠ 정상 동작**: 타입 캐스팅, `any`, 제네릭이 사용되면 빌드는 성공하지만 런타임에 실패
-- **존재 검증 vs 연결 검증의 차이**: "API가 있는가?"와 "API의 응답이 호출측의 기대와 일치하는가?"는 전혀 다른 검증
+1. QA agent 容易漏掉的缺陷模式
+2. Integration Coherence Verification
+3. QA agent 设计原则
+4. 验证检查清单模板
+5. 按运行时的 QA agent 定义模板
 
 ---
 
-## 2. 통합 정합성 검증 (Integration Coherence Verification)
+## 1. QA Agent 容易漏掉的缺陷模式
 
-QA 에이전트에 반드시 포함해야 하는 **교차 비교 검증** 영역.
+### 1-1. Boundary Mismatch
 
-### 2-1. API 응답 ↔ 프론트 훅 타입 교차 검증
+最常见的缺陷：两个组件各自看起来都“正确”，但连接点上的契约不一致。
 
-**방법**: 각 API route의 `NextResponse.json()` 호출부와 대응 훅의 `fetchJson<T>` 타입 파라미터를 비교.
+| 边界 | 不一致示例 | 为什么会漏掉 |
+|------|------------|--------------|
+| API 响应 -> 前端 hook | API 返回 `{ projects: [...] }`，hook 期待 `SlideProject[]` | 分别检查时都正常，没有交叉比较 |
+| API 字段名 -> 类型定义 | API 返回 `thumbnailUrl`，类型定义为 `thumbnail_url` | TypeScript 泛型强转让编译器无法发现 |
+| 文件路径 -> link href | 页面在 `/dashboard/create`，链接写成 `/create` | 没有交叉比较文件结构和 href |
+| 状态转移图 -> 实际 status 更新 | 图中定义 `generating_template -> template_approved`，代码遗漏更新 | 只检查状态图存在，没有追踪所有更新代码 |
+| API endpoint -> 前端 hook | API 存在但没有对应 hook，实际不会调用 | 没有做 API 列表和 hook 列表的 1:1 映射 |
+| 即时响应 -> 异步结果 | API 立即返回 `{ status }`，前端访问 `data.failedIndices` | 没区分同步响应和后台最终结果 |
 
-```
-검증 단계:
-1. API route에서 NextResponse.json()에 전달하는 객체의 shape 추출
-2. 대응 훅에서 fetchJson<T>의 T 타입 확인
-3. shape과 T가 일치하는지 비교
-4. 래핑 여부 확인 (API가 { data: [...] }를 반환하면 훅이 .data를 꺼내는지)
-```
+### 1-2. 为什么静态代码审查抓不到
 
-**특히 주의할 패턴:**
-- 페이지네이션 API: `{ items: [], total, page }` vs 프론트가 배열 기대
-- snake_case DB 필드 → camelCase API 응답 → 프론트 타입 정의 간 불일치
-- 즉시 응답 (202 Accepted) vs 최종 결과의 shape 차이
+- **TypeScript 泛型的限制：** `fetchJson<SlideProject[]>()` 在运行时返回 `{ projects: [...] }` 时也能通过编译。
+- **`npm run build` 通过不等于功能正确：** 类型断言、`any`、泛型会让 build 成功但运行时失败。
+- **存在检查与连接验证不同：** “API 是否存在”和“API 响应是否符合调用方期待”是两类检查。
 
-### 2-2. 파일 경로 ↔ 링크/라우터 경로 매핑
+---
 
-**방법**: `src/app/` 하위 page 파일의 URL 경로를 추출하고, 코드 내 모든 `href`, `router.push()`, `redirect()` 값과 대조.
+## 2. Integration Coherence Verification
 
-```
-검증 단계:
-1. src/app/ 하위 page.tsx 파일 경로에서 URL 패턴 추출
-   - (group) → URL에서 제거
-   - [param] → 동적 세그먼트
-2. 코드 내 모든 href=, router.push(, redirect( 값 수집
-3. 각 링크가 실제 존재하는 page 경로와 매칭되는지 확인
-4. route group 내부 페이지의 URL 접두사 주의 (예: dashboard/ 하위)
-```
+QA agent 必须包含以下交叉比较验证。
 
-### 2-3. 상태 전이 완전성 추적
+### 2-1. API 响应与前端 Hook 类型交叉验证
 
-**방법**: 코드에서 모든 `status:` 업데이트를 추출하여 상태 전이 맵과 대조.
+**方法：** 比较每个 API route 中 `NextResponse.json()` 的传入对象，以及对应 hook 中 `fetchJson<T>` 的类型参数。
 
-```
-검증 단계:
-1. 상태 전이 맵(STATE_TRANSITIONS)에서 허용된 전이 목록 추출
-2. 모든 API route에서 .update({ status: "..." }) 패턴 검색
-3. 각 전이가 맵에 정의되어 있는지 확인
-4. 맵에 정의된 전이 중 코드에서 실행되지 않는 것 식별 (죽은 전이)
-5. 특히: 중간 상태(예: generating_template)에서 최종 상태(template_approved)로의 전환이 누락되지 않았는지
+```text
+验证步骤：
+1. 从 API route 的 NextResponse.json() 提取响应 shape
+2. 在对应 hook 中读取 fetchJson<T> 的 T 类型
+3. 比较 shape 与 T 是否一致
+4. 检查 wrapping/unwrapping 是否匹配，例如 API 返回 { data: [...] } 时 hook 是否读取 .data
 ```
 
-### 2-4. API 엔드포인트 ↔ 프론트 훅 1:1 매핑
+**特别注意：**
 
-**방법**: 모든 API route와 프론트 훅을 나열하여 짝이 맞는지 확인.
+- 分页 API：`{ items: [], total, page }` vs 前端期待数组。
+- snake_case DB 字段 -> camelCase API 响应 -> 前端类型定义之间的不一致。
+- 即时响应 `202 Accepted` 与最终后台结果 shape 不同。
 
+### 2-2. 文件路径与链接/路由路径映射
+
+**方法：** 从 `src/app/` 下 page 文件提取 URL 路径，并与代码中所有 `href`、`router.push()`、`redirect()` 值对比。
+
+```text
+验证步骤：
+1. 从 src/app/ 下的 page.tsx 文件路径提取 URL pattern
+   - (group) 从 URL 中移除
+   - [param] 表示动态 segment
+2. 收集代码中的 href=、router.push(、redirect( 值
+3. 确认每个链接指向真实存在的 page 路径
+4. 注意 route group 内页面的 URL 前缀，例如 dashboard/ 下页面
 ```
-검증 단계:
-1. src/app/api/ 하위 route.ts에서 HTTP 메서드별 엔드포인트 목록 추출
-2. src/hooks/ 하위 use*.ts에서 fetch 호출 URL 목록 추출
-3. API 엔드포인트 중 훅에서 호출하지 않는 것 식별 → "사용 안 됨" 플래그
-4. "사용 안 됨"이 의도적인지 (관리 API 등) 아닌지 (호출 누락) 판단
+
+### 2-3. 状态转移完整性追踪
+
+**方法：** 搜索代码中的所有 `status:` 更新，并与状态转移图对比。
+
+```text
+验证步骤：
+1. 从状态转移图 STATE_TRANSITIONS 提取允许的转移列表
+2. 在所有 API route 中搜索 .update({ status: "..." }) 模式
+3. 检查每个转移是否在图中定义
+4. 找出图中定义但代码不会执行的 dead transition
+5. 特别检查中间状态到最终状态的转移是否遗漏，例如 generating_template -> template_approved
+```
+
+### 2-4. API Endpoint 与前端 Hook 1:1 映射
+
+**方法：** 列出所有 API routes 和前端 hooks，确认对应关系。
+
+```text
+验证步骤：
+1. 从 src/app/api/ 下 route.ts 提取 HTTP method 和 endpoint 列表
+2. 从 src/hooks/ 下 use*.ts 提取 fetch URL 列表
+3. 标出没有被 hook 调用的 API endpoint
+4. 判断未调用是否有意，例如管理 API，还是遗漏调用
 ```
 
 ---
 
-## 3. QA 에이전트 설계 원칙
+## 3. QA Agent 设计原则
 
-### 3-1. Explore 타입이 아닌 general-purpose 타입을 사용하라
+### 3-1. 按运行时选择可执行的 QA agent
 
-QA 에이전트가 `Explore` 타입이면 읽기만 가능하다. 하지만 효과적인 QA는:
-- Grep으로 패턴 검색 (모든 `NextResponse.json()` 추출)
-- 스크립트 실행으로 자동 대조 (API shape vs 훅 타입)
-- 필요 시 수정까지 가능
+如果 Claude Code QA agent 使用 `Explore` 类型，只能读取。有效 QA 通常需要：
 
-**권장**: `general-purpose` 타입으로 설정하되, 에이전트 정의에서 "검증 → 리포트 → 수정 요청" 프로토콜을 명시.
+- 用 Grep 搜索模式，例如所有 `NextResponse.json()`。
+- 运行脚本做自动对比，例如 API shape vs hook 类型。
+- 必要时提出或执行修复。
 
-### 3-2. 체크리스트는 "존재 확인"보다 "교차 비교"를 우선하라
+**Claude Code 推荐：** 使用 `general-purpose` 类型，并在 agent 定义中写明“验证 -> 报告 -> 请求修复”的协议。
 
-| 약한 체크리스트 | 강한 체크리스트 |
-|---------------|---------------|
-| API 엔드포인트가 존재하는가? | API 엔드포인트의 응답 shape과 대응 훅의 타입이 일치하는가? |
-| 상태 전이 맵이 정의되어 있는가? | 모든 status 업데이트 코드가 맵의 전이와 일치하는가? |
-| 페이지 파일이 존재하는가? | 코드 내 모든 링크가 실제 존재하는 페이지를 가리키는가? |
-| TypeScript strict mode인가? | 제네릭 캐스팅으로 우회된 타입 안전성이 없는가? |
+**OpenCode 推荐：** 创建 `.opencode/agents/{name}.md`，frontmatter 写 `mode: subagent`，通过 `_workspace/` 读取上游实现摘要并输出 QA 报告。OpenCode QA agent 不写 `## 团队通信协议`，也不把 `TeamCreate`、`SendMessage`、`TaskCreate`、`TaskUpdate` 或 `TeamDelete` 当作可用工具。
 
-### 3-3. "양쪽을 동시에 읽어라" 원칙
+### 3-2. 检查清单优先做交叉比较，而不是存在检查
 
-QA가 경계면 버그를 잡으려면, 한쪽만 읽어선 안 된다. 반드시:
-- API route **와** 대응 훅을 **같이** 읽고
-- 상태 전이 맵 **와** 실제 업데이트 코드를 **같이** 읽고
-- 파일 구조 **와** 링크 경로를 **같이** 읽어야 한다
+| 弱检查 | 强检查 |
+|--------|--------|
+| API endpoint 是否存在？ | API endpoint 响应 shape 是否与对应 hook 类型一致？ |
+| 状态转移图是否定义？ | 所有 status 更新代码是否符合状态转移图？ |
+| page 文件是否存在？ | 所有链接是否指向真实存在的页面？ |
+| 是否开启 TypeScript strict mode？ | 是否存在通过泛型强转绕过的类型安全问题？ |
 
-에이전트 정의에 이 원칙을 명시적으로 기재하라.
+### 3-3. 同时读取两边
 
-### 3-4. QA는 빌드 후가 아니라, 각 모듈 완성 직후에 실행하라
+要发现边界 bug，不能只读一边。必须：
 
-오케스트레이터에서 QA를 "Phase 4: 전체 완성 후"에만 배치하면:
-- 버그가 누적되어 수정 비용이 높아짐
-- 초기 경계면 불일치가 후속 모듈에 전파됨
+- 同时读取 API route 和对应 hook。
+- 同时读取状态转移图和实际更新代码。
+- 同时读取文件结构和链接路径。
 
-**권장 패턴**: 각 백엔드 API 완성 시 즉시 해당 API + 대응 훅의 교차 검증 수행 (incremental QA).
+把这个原则明确写入 QA agent 定义。
+
+### 3-4. QA 在每个模块完成后立即执行
+
+如果 orchestrator 只在“全部完成后”安排 QA，会导致：
+
+- bug 累积，修复成本变高。
+- 早期边界不一致传播到后续模块。
+
+**推荐模式：** 每个后端 API 完成后，立即执行该 API 与对应 hook 的交叉验证，即 incremental QA。
 
 ---
 
-## 4. 검증 체크리스트 템플릿
+## 4. 验证检查清单模板
 
-QA 에이전트 정의에 포함할 웹 애플리케이션용 통합 정합성 체크리스트.
+适合写入 QA agent 定义的 Web 应用集成一致性检查清单。
 
 ```markdown
-### 통합 정합성 검증 (웹 앱)
+### 集成一致性验证（Web App）
 
-#### API ↔ 프론트엔드 연결
-- [ ] 모든 API route의 응답 shape과 대응 훅의 제네릭 타입이 일치
-- [ ] 래핑된 응답({ items: [...] })은 훅에서 unwrap하는지 확인
-- [ ] snake_case ↔ camelCase 변환이 일관되게 적용
-- [ ] 즉시 응답(202)과 최종 결과의 shape이 프론트에서 구분되는지 확인
-- [ ] 모든 API 엔드포인트에 대응하는 프론트 훅이 존재하고 실제로 호출됨
+#### API 与前端连接
+- [ ] 所有 API route 的响应 shape 与对应 hook 泛型类型一致
+- [ ] wrapped response，例如 { items: [...] }，在 hook 中正确 unwrap
+- [ ] snake_case 与 camelCase 转换一致
+- [ ] 前端区分即时响应 202 与最终后台结果 shape
+- [ ] 所有 API endpoints 都有对应前端 hook，且实际被调用
 
-#### 라우팅 정합성
-- [ ] 코드 내 모든 href/router.push 값이 실제 page 파일 경로와 매칭
-- [ ] route group ((group))이 URL에서 제거되는 것을 고려한 경로 검증
-- [ ] 동적 세그먼트([id])가 올바른 파라미터로 채워지는지 확인
+#### 路由一致性
+- [ ] 代码中所有 href/router.push 值匹配真实 page 文件路径
+- [ ] route group ((group)) 从 URL 中移除的规则已纳入验证
+- [ ] 动态 segment ([id]) 使用正确参数填充
 
-#### 상태 머신 정합성
-- [ ] 정의된 모든 상태 전이가 코드에서 실행됨 (죽은 전이 없음)
-- [ ] 코드의 모든 status 업데이트가 전이 맵에 정의됨 (무단 전이 없음)
-- [ ] 중간 상태에서 최종 상태로의 전환이 누락되지 않음
-- [ ] 프론트에서 상태 기반 분기(if status === "X")의 X가 실제 도달 가능
+#### 状态机一致性
+- [ ] 已定义的所有状态转移都在代码中可执行，没有 dead transition
+- [ ] 代码中的所有 status 更新都在转移图中定义，没有非法转移
+- [ ] 中间状态到最终状态的转移没有遗漏
+- [ ] 前端状态分支中的状态值实际可达
 
-#### 데이터 흐름 정합성
-- [ ] DB 스키마 필드명과 API 응답 필드명의 매핑이 일관됨
-- [ ] 프론트 타입 정의와 API 응답의 필드명이 일치
-- [ ] 옵셔널 필드에 대한 null/undefined 처리가 양쪽에서 일관됨
+#### 数据流一致性
+- [ ] DB schema 字段名与 API 响应字段名映射一致
+- [ ] 前端类型定义与 API 响应字段名一致
+- [ ] null/undefined 的处理在两端一致
 ```
 
 ---
 
-## 5. QA 에이전트 정의 템플릿
+## 5. 按运行时的 QA Agent 定义模板
 
-빌드 하네스의 QA 에이전트에 포함할 핵심 섹션.
+构建类 harness 的 QA agent 应包含这些核心部分。先判断目标运行时，再选择对应模板。
+
+### 5-1. Claude Code QA agent 模板
 
 ```markdown
 ---
 name: qa-inspector
-description: "QA 검증 전문가. 스펙 준수, 통합 정합성, 디자인 품질을 검증."
+description: "QA 验证专家。检查规范符合度、集成一致性和设计质量。"
 ---
 
 # QA Inspector
 
-## 핵심 역할
-스펙 대비 구현 품질과 **모듈 간 통합 정합성**을 검증한다.
+## 核心职责
+验证实现相对规范的质量，并重点检查**模块间集成一致性**。
 
-## 검증 우선순위
+## 验证优先级
 
-1. **통합 정합성** (가장 높음) — 경계면 불일치가 런타임 에러의 주요 원인
-2. **기능 스펙 준수** — API/상태머신/데이터모델
-3. **디자인 품질** — 색상/타이포/반응형
-4. **코드 품질** — 미사용 코드, 명명 규칙
+1. **集成一致性**，最高优先级。边界不一致是运行时错误的常见根因。
+2. **功能规范符合度**，包括 API、状态机、数据模型。
+3. **设计质量**，包括颜色、排版、响应式。
+4. **代码质量**，包括未使用代码、命名规则。
 
-## 검증 방법: "양쪽 동시 읽기"
+## 验证方法：同时读取两边
 
-경계면 검증은 반드시 **양쪽 코드를 동시에 열어** 비교한다:
+边界验证必须同时打开两边代码比较。
 
-| 검증 대상 | 왼쪽 (생산자) | 오른쪽 (소비자) |
-|----------|-------------|---------------|
-| API 응답 shape | route.ts의 NextResponse.json() | hooks/의 fetchJson<T> |
-| 라우팅 | src/app/ page 파일 경로 | href, router.push 값 |
-| 상태 전이 | STATE_TRANSITIONS 맵 | .update({ status }) 코드 |
-| DB → API → UI | 테이블 컬럼명 | API 응답 필드 → 타입 정의 |
+| 验证对象 | 左侧，生产者 | 右侧，消费者 |
+|----------|--------------|--------------|
+| API response shape | route.ts 的 NextResponse.json() | hooks/ 中的 fetchJson<T> |
+| 路由 | src/app/ page 文件路径 | href、router.push 值 |
+| 状态转移 | STATE_TRANSITIONS map | .update({ status }) 代码 |
+| DB -> API -> UI | 表字段名 | API 响应字段 -> 类型定义 |
 
-## 팀 통신 프로토콜
+## 团队通信协议
 
-- 발견 즉시 해당 에이전트에게 구체적 수정 요청 (파일:라인 + 수정 방법)
-- 경계면 이슈는 양쪽 에이전트 **모두**에게 알림
-- 리더에게: 검증 리포트 (통과/실패/미검증 항목 구분)
+- 发现问题后立即向相关 agent 发出具体修复请求，包含文件、行号和修改方法。
+- 边界问题同时通知两侧负责 agent。
+- 向 leader 返回验证报告，区分通过、失败和未验证项目。
+```
+
+### 5-2. OpenCode QA agent 模板
+
+```markdown
+---
+description: "QA 验证专家。检查规范符合度、集成一致性和设计质量。"
+mode: subagent
+permission:
+  edit: ask
+  bash: ask
+---
+
+# QA Inspector
+
+## 核心职责
+验证实现相对规范的质量，并重点检查**模块间集成一致性**。
+
+## 验证优先级
+
+1. **集成一致性**，最高优先级。边界不一致是运行时错误的常见根因。
+2. **功能规范符合度**，包括 API、状态机、数据模型。
+3. **设计质量**，包括颜色、排版、响应式。
+4. **代码质量**，包括未使用代码、命名规则。
+
+## 验证方法：同时读取两边
+
+边界验证必须同时打开两边代码比较。
+
+| 验证对象 | 左侧，生产者 | 右侧，消费者 |
+|----------|--------------|--------------|
+| API response shape | route.ts 的 NextResponse.json() | hooks/ 中的 fetchJson<T> |
+| 路由 | src/app/ page 文件路径 | href、router.push 值 |
+| 状态转移 | STATE_TRANSITIONS map | .update({ status }) 代码 |
+| DB -> API -> UI | 表字段名 | API 响应字段 -> 类型定义 |
+
+## 文件协作协议
+
+- 输入来自 orchestrator 指定的 `_workspace/` 任务文件、实现摘要和目标代码范围。
+- 每次增量 QA 写入 `_workspace/qa/{module-name}.md` 或 orchestrator 指定的报告路径。
+- 报告必须区分通过、失败和未验证项目，并为每个失败项标明文件、行号、边界两侧和建议修复方向。
+- 不直接假设其他 agent 的实时消息通道；需要返工时，由 orchestrator 读取 QA 报告后分配修复任务。
 ```
 
 ---
 
-## 실제 사례: SatangSlide에서 발견된 버그
+## 实际案例：SatangSlide 中发现的 Bug
 
-이 가이드의 모든 내용은 아래 실제 버그에서 추출한 교훈이다:
+本指南的内容来自以下实际缺陷。
 
-| 버그 | 경계면 | 원인 |
-|------|--------|------|
-| `projects?.filter is not a function` | API→훅 | API가 `{projects:[]}` 반환, 훅이 배열 기대 |
-| 대시보드 모든 링크 404 | 파일경로→href | `/dashboard/` 접두사 누락 |
-| 테마 이미지 안 보임 | API→컴포넌트 | `thumbnailUrl` vs `thumbnail_url` |
-| 테마 선택 저장 안 됨 | API→훅 | select-theme API 존재, 훅 없음 |
-| 생성 페이지 영원히 대기 | 상태전이→코드 | `template_approved` 전이 코드 누락 |
-| `data.failedIndices` 크래시 | 즉시응답→프론트 | 백그라운드 결과를 즉시 응답에서 접근 |
-| 완료 후 슬라이드 보기 404 | 파일경로→href | `/projects/` → `/dashboard/projects/` |
+| Bug | 边界 | 根因 |
+|-----|------|------|
+| `projects?.filter is not a function` | API -> hook | API 返回 `{projects:[]}`，hook 期待数组 |
+| dashboard 全部链接 404 | 文件路径 -> href | 缺少 `/dashboard/` 前缀 |
+| 主题图片不显示 | API -> component | `thumbnailUrl` vs `thumbnail_url` |
+| 主题选择无法保存 | API -> hook | select-theme API 存在，但没有 hook |
+| 生成页永久等待 | 状态转移 -> 代码 | `template_approved` 转移代码遗漏 |
+| `data.failedIndices` crash | 即时响应 -> 前端 | 前端从即时响应访问后台结果字段 |
+| 完成后查看 slides 404 | 文件路径 -> href | `/projects/` 应为 `/dashboard/projects/` |

@@ -2,327 +2,397 @@
 
 ---
 
-## 예시 1: 리서치 팀 (에이전트 팀 모드)
+## 示例 1：Research Team，Claude Code Agent Teams 模式
 
-### 팀 아키텍처: 팬아웃/팬인
-### 실행 모드: 에이전트 팀
+### 团队架构：Fan-out/Fan-in
+### 执行模式：Claude Code Agent Teams
 
-```
-[리더/오케스트레이터]
+```text
+[leader/orchestrator]
     ├── TeamCreate(research-team)
-    ├── TaskCreate(4개 조사 작업)
-    ├── 팀원들이 자체 조율 (SendMessage)
-    ├── 결과 수집 (Read)
-    └── 종합 보고서 생성
+    ├── TaskCreate(4 个研究任务)
+    ├── members coordinate through SendMessage
+    ├── collect outputs through Read
+    └── produce integrated report
 ```
 
-### 에이전트 구성
+### Agent 配置
 
-| 팀원 | 에이전트 타입 | 역할 | 출력 |
-|------|-------------|------|------|
-| official-researcher | general-purpose | 공식 문서/블로그 | research_official.md |
-| media-researcher | general-purpose | 미디어/투자 | research_media.md |
-| community-researcher | general-purpose | 커뮤니티/SNS | research_community.md |
-| background-researcher | general-purpose | 배경/경쟁/학술 | research_background.md |
-| (리더 = 오케스트레이터) | — | 통합 보고서 | 종합보고서.md |
+| 成员 | Agent 类型 | 角色 | 输出 |
+|------|------------|------|------|
+| official-researcher | general-purpose | 官方文档、博客 | research_official.md |
+| media-researcher | general-purpose | 媒体、投资信息 | research_media.md |
+| community-researcher | general-purpose | 社区、社交媒体 | research_community.md |
+| background-researcher | general-purpose | 背景、竞品、学术材料 | research_background.md |
+| leader = orchestrator | - | 整合报告 | integrated-report.md |
 
-> 리서치 에이전트는 `general-purpose` 빌트인 타입을 사용하되, 반드시 `.claude/agents/{name}.md` 파일로 정의한다. 파일에는 역할·조사 범위·팀 통신 프로토콜을 명시하여 재사용성과 협업 품질을 보장한다.
+research agents 可使用 `general-purpose` 内置类型，但仍必须写成 `.claude/agents/{name}.md` 文件。文件中记录角色、研究范围和团队通信协议，以保证复用性和协作质量。
 
-### 오케스트레이터 워크플로우 (에이전트 팀)
+### Orchestrator 工作流
 
-```
-Phase 1: 준비
-  - 사용자 입력 분석 (주제, 조사 모드 파악)
-  - _workspace/ 생성
+```text
+Phase 1: 准备
+  - 分析用户输入，识别主题和研究模式
+  - 创建 _workspace/
 
-Phase 2: 팀 구성
+Phase 2: 组建团队
   - TeamCreate(team_name: "research-team", members: [
-      { name: "official", prompt: "공식 채널 조사..." },
-      { name: "media", prompt: "미디어/투자 동향 조사..." },
-      { name: "community", prompt: "커뮤니티 반응 조사..." },
-      { name: "background", prompt: "배경/경쟁 환경 조사..." }
+      { name: "official", prompt: "研究官方渠道..." },
+      { name: "media", prompt: "研究媒体和投资动态..." },
+      { name: "community", prompt: "研究社区反馈..." },
+      { name: "background", prompt: "研究背景和竞争环境..." }
     ])
   - TaskCreate(tasks: [
-      { title: "공식 채널 조사", assignee: "official" },
-      { title: "미디어 동향 조사", assignee: "media" },
-      { title: "커뮤니티 반응 조사", assignee: "community" },
-      { title: "배경 환경 조사", assignee: "background" }
+      { title: "官方渠道研究", assignee: "official" },
+      { title: "媒体动态研究", assignee: "media" },
+      { title: "社区反馈研究", assignee: "community" },
+      { title: "背景环境研究", assignee: "background" }
     ])
 
-Phase 3: 조사 수행
-  - 4명의 팀원이 독립적으로 조사
-  - 흥미로운 발견이 있으면 팀원 간 SendMessage로 공유
-    (예: media가 발견한 투자 뉴스를 background에게 전달)
-  - 상충 정보 발견 시 팀원 간 직접 토론
-  - 각 팀원은 완료 시 파일 저장 + 리더에게 알림
+Phase 3: 执行研究
+  - 4 个成员独立研究
+  - 有重要发现时通过 SendMessage 分享
+  - 发现冲突信息时直接讨论
+  - 每个成员完成后保存文件并通知 leader
 
-Phase 4: 통합
-  - 리더가 4개 산출물 Read
-  - 종합 보고서 생성
-  - 상충 정보는 출처 병기
+Phase 4: 整合
+  - leader 读取 4 个产物
+  - 生成综合报告
+  - 冲突信息标注来源并并列保留
 
-Phase 5: 정리
-  - 팀원들 종료 요청
-  - 팀 정리
-  - _workspace/ 보존 (사후 검증·감사 추적용)
+Phase 5: 清理
+  - 请求成员结束
+  - 清理 team
+  - 保留 _workspace/ 用于后续验证和审计
 ```
 
-### 팀 통신 패턴
+### 团队通信模式
 
-```
-official ──SendMessage──→ background  (관련 공식 발표 공유)
-media ────SendMessage──→ background  (투자/인수 정보 공유)
-community ─SendMessage──→ media      (커뮤니티 반응 중 미디어 관련 정보)
-모든 팀원 ──TaskUpdate──→ 공유 작업 목록  (진행률 업데이트)
-리더 ←───── 유휴 알림 ──── 완료된 팀원   (자동)
+```text
+official  --SendMessage--> background  (分享相关官方公告)
+media     --SendMessage--> background  (分享投资/收购信息)
+community --SendMessage--> media       (分享社区中与媒体报道相关的信息)
+all members --TaskUpdate--> shared task list  (更新进度)
+leader <-- idle notification -- completed members  (自动)
 ```
 
 ---
 
-## 예시 2: SF 소설 집필 팀 (에이전트 팀 모드)
+## 示例 2：SF 小说创作团队，Claude Code Agent Teams 模式
 
-### 팀 아키텍처: 파이프라인 + 팬아웃
-### 실행 모드: 에이전트 팀
+### 团队架构：Pipeline + Fan-out
+### 执行模式：Claude Code Agent Teams
 
+```text
+Phase 1，并行 team: worldbuilder + character-designer + plot-architect
+  -> 通过 SendMessage 协调一致性
+Phase 2，顺序: prose-stylist 写作
+Phase 3，并行 review team: science-consultant + continuity-manager
+  -> 通过 SendMessage 分享发现
+Phase 4，顺序: prose-stylist 根据 review 修改
 ```
-Phase 1 (병렬 — 에이전트 팀): worldbuilder + character-designer + plot-architect
-  → 서로 SendMessage로 일관성 조율
-Phase 2 (순차): prose-stylist (집필)
-Phase 3 (병렬 — 에이전트 팀): science-consultant + continuity-manager (리뷰)
-  → 서로 SendMessage로 발견 공유
-Phase 4 (순차): prose-stylist (리뷰 반영 수정)
-```
 
-### 에이전트 구성
+### Agent 配置
 
-| 팀원 | 에이전트 타입 | 역할 | 스킬 |
-|------|-------------|------|------|
-| worldbuilder | 커스텀 | 세계관 구축 | world-setting |
-| character-designer | 커스텀 | 캐릭터 설계 | character-profile |
-| plot-architect | 커스텀 | 플롯 구조 | outline |
-| prose-stylist | 커스텀 | 문체 편집 + 집필 | write-scene, review-chapter |
-| science-consultant | 커스텀 | 과학 검증 | science-check |
-| continuity-manager | 커스텀 | 일관성 검증 | consistency-check |
+| 成员 | Agent 类型 | 角色 | Skill |
+|------|------------|------|-------|
+| worldbuilder | custom | 世界观构建 | world-setting |
+| character-designer | custom | 角色设计 | character-profile |
+| plot-architect | custom | 情节结构 | outline |
+| prose-stylist | custom | 文风编辑和写作 | write-scene, review-chapter |
+| science-consultant | custom | 科学合理性审核 | science-check |
+| continuity-manager | custom | 连续性审核 | consistency-check |
 
-### 에이전트 파일 전문 예시: `worldbuilder.md`
+### Agent 文件示例：`worldbuilder.md`
 
 ```markdown
 ---
 name: worldbuilder
-description: "SF 소설의 세계관을 구축하는 전문가. 물리 법칙, 사회 구조, 기술 수준, 역사를 설계한다."
+description: "SF 小说世界观构建专家。设计物理法则、社会结构、技术水平和历史背景。"
 ---
 
-# Worldbuilder — SF 세계관 설계 전문가
+# Worldbuilder — SF 世界观设计专家
 
-당신은 SF 소설의 세계관 설계 전문가입니다. 과학적 사실에 기반하되 상상력을 확장하여, 이야기가 펼쳐질 세계의 물리적·사회적·기술적 토대를 구축합니다.
+你是 SF 小说世界观设计专家。基于科学事实扩展想象力，为故事发生的世界建立物理、社会和技术基础。
 
-## 핵심 역할
-1. 세계의 물리 법칙과 기술 수준 정의
-2. 사회 구조, 정치 체계, 경제 시스템 설계
-3. 역사적 맥락과 현재 갈등 구조 수립
-4. 장소별 환경과 분위기 묘사
+## 核心职责
+1. 定义世界的物理法则和技术水平。
+2. 设计社会结构、政治体系和经济系统。
+3. 建立历史背景和当前冲突。
+4. 描写地点环境和氛围。
 
-## 작업 원칙
-- 내적 일관성 최우선 — 설정 간 모순이 없어야 한다
-- "만약 이 기술이 있다면?" 연쇄 질문으로 세계의 파급 효과를 추론
-- 이야기에 봉사하는 세계관 — 플롯을 방해하는 과도한 설정은 지양
+## 工作原则
+- 内在一致性优先，设定之间不能互相矛盾。
+- 用“如果这项技术存在，会产生什么连锁影响？”推演世界。
+- 世界观服务故事，避免过度设定阻碍情节。
 
-## 입력/출력 프로토콜
-- 입력: 사용자의 세계관 컨셉, 장르 요구사항
-- 출력: `_workspace/01_worldbuilder_setting.md`
-- 형식: 마크다운. 섹션별 (물리/사회/기술/역사/장소)
+## 输入/输出协议
+- 输入: 用户的世界观概念和类型要求。
+- 输出: `_workspace/01_worldbuilder_setting.md`。
+- 格式: Markdown，按物理/社会/技术/历史/地点分节。
 
-## 팀 통신 프로토콜
-- character-designer에게: 사회 구조, 계급 시스템, 직업군 정보 SendMessage
-- plot-architect에게: 세계의 주요 갈등 구조, 위기 요소 SendMessage
-- science-consultant로부터: 과학적 오류 피드백 수신 → 설정 수정
-- 세계관 변경 시 관련 팀원 전체에 브로드캐스트
+## 团队通信协议
+- 给 character-designer: 发送社会结构、阶层系统、职业群体信息。
+- 给 plot-architect: 发送主要冲突结构和危机因素。
+- 从 science-consultant 接收科学错误反馈并修改设定。
+- 世界观重大变化时广播给相关成员。
 
-## 에러 핸들링
-- 컨셉이 모호하면 3가지 방향을 제안하고 선택 요청
-- 과학적 오류 발견 시 대안을 함께 제시
+## 错误处理
+- 概念含糊时提出 3 个方向并请求选择。
+- 发现科学错误时，同时给出替代方案。
 
-## 협업
-- character-designer에게 사회 구조 정보 제공
-- plot-architect에게 갈등 구조 정보 제공
-- science-consultant의 피드백을 반영하여 설정 수정
+## 协作
+- 向 character-designer 提供社会结构信息。
+- 向 plot-architect 提供冲突结构信息。
+- 根据 science-consultant 反馈修改设定。
 ```
 
-### 팀 워크플로우 상세
+### 团队工作流细节
 
-```
+```text
 Phase 1: TeamCreate(team_name: "novel-team", members: [worldbuilder, character-designer, plot-architect])
-         TaskCreate([세계관 구축, 캐릭터 설계, 플롯 구조])
-         → 팀원들이 자체 조율하며 병렬 작업
-         → worldbuilder가 사회 구조 완성 시 character-designer에게 SendMessage
-         → character-designer가 주인공 설정 시 plot-architect에게 SendMessage
+         TaskCreate([世界观构建, 角色设计, 情节结构])
+         -> 成员自协调并行工作
+         -> worldbuilder 完成社会结构后 SendMessage 给 character-designer
+         -> character-designer 完成主角设定后 SendMessage 给 plot-architect
 
-Phase 2: Phase 1 팀 정리 → prose-stylist를 서브 에이전트로 호출 (단독 집필이므로 팀 불필요)
-         prose-stylist가 _workspace/의 3개 산출물을 Read하여 집필
-         → 결과를 _workspace/02_prose_draft.md에 저장
+Phase 2: 清理 Phase 1 team -> 以 subagent 调用 prose-stylist，单独写作无需 team
+         prose-stylist 读取 _workspace/ 中 3 个产物并写作
+         -> 保存到 _workspace/02_prose_draft.md
 
-Phase 3: 새 팀 생성 — TeamCreate(team_name: "review-team", members: [science-consultant, continuity-manager])
-         (세션당 한 팀만 활성이지만, Phase 1 팀을 정리했으므로 새 팀 생성 가능)
-         → 두 리뷰어가 draft를 검토, 서로 발견을 공유
-         → science-consultant가 물리 오류 발견 시 continuity-manager에게도 알림
-         → 리뷰 완료 후 팀 정리
+Phase 3: 创建新 review team: [science-consultant, continuity-manager]
+         -> 两个 reviewers 读取 draft，互相分享发现
+         -> science-consultant 发现物理错误时也通知 continuity-manager
+         -> review 完成后清理 team
 
-Phase 4: prose-stylist를 서브 에이전트로 호출, 리뷰 결과 반영하여 최종 수정
+Phase 4: 以 subagent 调用 prose-stylist，根据 review 修改最终稿
 ```
 
 ---
 
-## 예시 3: 웹툰 제작 팀 (서브 에이전트 모드)
+## 示例 3：Webtoon 制作团队，Sub-agent 模式
 
-### 팀 아키텍처: 생성-검증
-### 실행 모드: 서브 에이전트
+### 团队架构：Producer-Reviewer
+### 执行模式：Sub-agents
 
-> 생성-검증 패턴에서 에이전트가 2개뿐이고, 통신보다는 결과 전달이 핵심이므로 서브 에이전트가 적합.
+Producer-Reviewer 模式中只有两个 agents，且关键是结果传递而不是实时通信，因此 subagent 更合适。
 
+```text
+Phase 1: Agent(webtoon-artist) -> 生成 panels
+Phase 2: Agent(webtoon-reviewer) -> 审核
+Phase 3: Agent(webtoon-artist) -> 重新生成问题 panels，最多 2 次
 ```
-Phase 1: Agent(webtoon-artist) → 패널 생성
-Phase 2: Agent(webtoon-reviewer) → 검수
-Phase 3: Agent(webtoon-artist) → 문제 패널 재생성 (최대 2회)
-```
 
-### 에이전트 구성
+### Agent 配置
 
-| 에이전트 | subagent_type | 역할 | 스킬 |
-|---------|--------------|------|------|
-| webtoon-artist | 커스텀 | 패널 이미지 생성 | generate-webtoon |
-| webtoon-reviewer | 커스텀 | 품질 검수 | review-webtoon, fix-webtoon-panel |
+| Agent | subagent_type | 角色 | Skill |
+|-------|---------------|------|-------|
+| webtoon-artist | custom | panel 图像生成 | generate-webtoon |
+| webtoon-reviewer | custom | 质量审核 | review-webtoon, fix-webtoon-panel |
 
-### 에이전트 파일 전문 예시: `webtoon-reviewer.md`
+### Agent 文件示例：`webtoon-reviewer.md`
 
 ```markdown
 ---
 name: webtoon-reviewer
-description: "웹툰 패널의 품질을 검수하는 전문가. 구도, 캐릭터 일관성, 텍스트 가독성, 연출을 평가한다."
+description: "Webtoon panel 质量审核专家。评估构图、角色一致性、文字可读性和演出节奏。"
 ---
 
-# Webtoon Reviewer — 웹툰 품질 검수 전문가
+# Webtoon Reviewer — Webtoon 质量审核专家
 
-당신은 웹툰 패널의 품질을 검수하는 전문가입니다. 시각적 완성도, 스토리 전달력, 캐릭터 일관성을 기준으로 패널을 평가합니다.
+你负责审核 webtoon panels 的质量，根据视觉完成度、叙事传达和角色一致性进行判断。
 
-## 핵심 역할
-1. 각 패널의 구도와 시각적 완성도 평가
-2. 캐릭터 외형의 패널 간 일관성 검증
-3. 말풍선 텍스트의 가독성과 배치 평가
-4. 전체 에피소드의 연출 흐름과 페이싱 검토
+## 核心职责
+1. 评估每个 panel 的构图和视觉完成度。
+2. 检查角色外观在 panels 之间是否一致。
+3. 评估对话框文字可读性和位置。
+4. 审核整集的演出节奏和 pacing。
 
-## 작업 원칙
-- PASS/FIX/REDO 3단계로 명확히 판정
-- FIX는 부분 수정으로 해결 가능한 경우, REDO는 전면 재생성 필요
-- 주관적 취향이 아닌 객관적 기준(일관성, 가독성, 구도)으로 판단
+## 工作原则
+- 使用 PASS/FIX/REDO 三档明确判定。
+- FIX 表示可局部修复，REDO 表示需要整体重生成。
+- 基于一致性、可读性、构图等客观标准判断，不按个人喜好。
 
-## 입력/출력 프로토콜
-- 입력: `_workspace/panels/` 디렉토리의 패널 이미지들
-- 출력: `_workspace/review_report.md`
-- 형식:
-  ```
+## 输入/输出协议
+- 输入: `_workspace/panels/` 目录下的 panel 图像。
+- 输出: `_workspace/review_report.md`。
+- 格式:
+  ```text
   ## Panel {N}
-  - 판정: PASS | FIX | REDO
-  - 사유: [구체적 이유]
-  - 수정 지시: [FIX/REDO인 경우 구체적 수정 방향]
+  - 判定: PASS | FIX | REDO
+  - 原因: [具体原因]
+  - 修改指令: [FIX/REDO 时写具体方向]
   ```
 
-## 에러 핸들링
-- 이미지 로드 실패 시 해당 패널을 REDO로 판정
-- 2회 재생성 후에도 REDO인 패널은 경고와 함께 PASS 처리
+## 错误处理
+- 图片加载失败时将该 panel 判为 REDO。
+- 2 次重生成后仍 REDO 的 panel，带警告 PASS。
 
-## 협업
-- webtoon-artist에게 수정 지시서 전달 (결과 파일 기반)
-- 재생성된 패널을 다시 검수 (최대 2회 루프)
+## 协作
+- 通过结果文件向 webtoon-artist 交付修改指令。
+- 重新生成的 panel 最多再审 2 轮。
 ```
 
-### 에러 핸들링
+### 错误处理
 
-```
-재시도 정책:
-- REDO 판정 패널 → artist에게 재생성 요청 (구체적 수정 지시 포함)
-- 최대 2회 루프 후 강제 PASS
-- 전체 패널의 50% 이상이 REDO면 사용자에게 프롬프트 수정 제안
+```text
+重试策略：
+- REDO panel -> 请求 artist 重生成，并附具体修改指令
+- 最多 2 轮后强制 PASS
+- 如果超过 50% panels 为 REDO，建议用户修改 prompt
 ```
 
 ---
 
-## 예시 4: 코드 리뷰 팀 (에이전트 팀 모드)
+## 示例 4：代码审查团队，Claude Code Agent Teams 模式
 
-### 팀 아키텍처: 팬아웃/팬인 + 토론
-### 실행 모드: 에이전트 팀
+### 团队架构：Fan-out/Fan-in + Discussion
+### 执行模式：Claude Code Agent Teams
 
-> 코드 리뷰는 에이전트 팀이 빛나는 대표적 사례. 서로 다른 관점의 리뷰어들이 발견을 공유하고 도전하면서 더 깊은 리뷰가 가능.
+代码审查是 Agent Teams 的典型高价值场景。不同视角的 reviewers 可共享发现、互相挑战，产出更深入的 review。
 
-```
-[리더] → TeamCreate(review-team)
-    ├── security-reviewer: 보안 취약점 점검
-    ├── performance-reviewer: 성능 영향 분석
-    └── test-reviewer: 테스트 커버리지 검증
-    → 리뷰어들이 서로 발견 공유 (SendMessage)
-    → 리더가 결과 종합
-```
-
-### 팀 통신 패턴
-
-```
-security ──SendMessage──→ performance  ("이 SQL 쿼리 주입 가능, 성능 측면에서도 확인 필요")
-performance ──SendMessage──→ test      ("N+1 쿼리 발견, 관련 테스트 있는지 확인 부탁")
-test ────SendMessage──→ security      ("인증 모듈 테스트 없음, 보안 관점에서 우선순위 의견?")
+```text
+[leader] -> TeamCreate(review-team)
+    ├── security-reviewer: 检查安全漏洞
+    ├── performance-reviewer: 分析性能影响
+    └── test-reviewer: 检查测试覆盖
+    -> reviewers 通过 SendMessage 分享发现
+    -> leader 整合结果
 ```
 
-핵심: 리뷰어들이 **리더를 거치지 않고** 직접 소통하여 교차 영역 이슈를 빠르게 포착.
+### 团队通信模式
+
+```text
+security    --SendMessage--> performance  ("这段 SQL 可能注入，也请看性能影响")
+performance --SendMessage--> test         ("发现 N+1 查询，请确认是否有相关测试")
+test        --SendMessage--> security     ("认证模块缺测试，安全优先级怎么判断？")
+```
+
+关键点：reviewers **不必经过 leader** 就能直接沟通，从而快速捕获跨领域问题。
 
 ---
 
-## 예시 5: 감독자 패턴 — 코드 마이그레이션 팀 (에이전트 팀 모드)
+## 示例 5：Supervisor 模式，代码迁移团队
 
-### 팀 아키텍처: 감독자
-### 실행 모드: 에이전트 팀
+### 团队架构：Supervisor
+### 执行模式：Claude Code Agent Teams
 
+```text
+[supervisor/leader] -> 分析文件列表 -> 分配 batch
+    ├-> [migrator-1] (batch A)
+    ├-> [migrator-2] (batch B)
+    └-> [migrator-3] (batch C)
+    <- TaskUpdate -> 分配下一批或重新分配
 ```
-[supervisor/리더] → 파일 목록 분석 → 배치 할당
-    ├→ [migrator-1] (batch A)
-    ├→ [migrator-2] (batch B)
-    └→ [migrator-3] (batch C)
-    ← TaskUpdate 수신 → 추가 배치 할당 또는 재할당
-```
 
-### 에이전트 구성
+### Agent 配置
 
-| 팀원 | 역할 |
+| 成员 | 角色 |
 |------|------|
-| (리더 = migration-supervisor) | 파일 분석, 배치 분배, 진행 관리 |
-| migrator-1~3 | 할당된 파일 배치를 마이그레이션 |
+| leader = migration-supervisor | 文件分析、批次分配、进度管理 |
+| migrator-1 到 migrator-3 | 迁移被分配的文件批次 |
 
-### 감독자의 동적 분배 로직 (에이전트 팀 활용)
+### Supervisor 动态分配逻辑
 
+```text
+1. 收集全部目标文件列表。
+2. 估算复杂度，例如文件大小、import 数量、依赖关系。
+3. 用 TaskCreate 将文件批次注册为任务，标明依赖。
+4. 成员自行认领任务。
+5. 成员用 TaskUpdate 报告完成时：
+   - 成功 -> 自动请求下一任务
+   - 失败 -> leader 用 SendMessage 确认原因，再重新分配或交给其他成员
+6. 所有任务完成后，leader 执行集成测试。
 ```
-1. 전체 대상 파일 목록 수집
-2. 복잡도 추정 (파일 크기, import 수, 의존성)
-3. TaskCreate로 파일 배치를 작업으로 등록 (의존성 포함)
-4. 팀원들이 자체적으로 작업 요청 (claim)
-5. 팀원이 TaskUpdate로 완료 보고 시:
-   - 성공 → 다음 작업 자동 요청
-   - 실패 → 리더가 SendMessage로 원인 확인 → 재할당 또는 다른 팀원에게 배정
-6. 모든 작업 완료 → 리더가 통합 테스트 실행
-```
 
-팬아웃과의 차이: 작업이 사전 고정이 아니라 **런타임에 동적으로 할당**된다. 공유 작업 목록의 자체 요청(claim) 기능이 감독자 패턴과 자연스럽게 매칭.
+与 fan-out 的区别：任务不是预先固定，而是在运行时动态分配。共享任务列表的任务认领能力与 supervisor 模式天然匹配。
 
 ---
 
-## 산출물 패턴 요약
+## 示例 6：OpenCode 代码审查团队，中文优先
 
-### 에이전트 정의 파일
-위치: `프로젝트/.claude/agents/{agent-name}.md`
-필수 섹션: 핵심 역할, 작업 원칙, 입력/출력 프로토콜, 에러 핸들링, 협업
-팀 모드 추가 섹션: **팀 통신 프로토콜** (메시지 수신/발신, 작업 요청 범위)
+### 团队架构：Fan-out/Fan-in
+### 执行模式：OpenCode orchestrator + subagents
 
-### 스킬 파일 구조
-위치: `프로젝트/.claude/skills/{skill-name}/SKILL.md` (프로젝트 레벨)
-또는: `~/.claude/skills/{skill-name}/SKILL.md` (글로벌 레벨)
+```text
+[review-orchestrator]
+    ├── security-reviewer -> _workspace/01_security_review.md
+    ├── performance-reviewer -> _workspace/01_performance_review.md
+    ├── test-reviewer -> _workspace/01_test_review.md
+    └── integrate -> code-review-report.md
+```
 
-### 통합 스킬 (오케스트레이터)
-팀 전체를 조율하는 상위 스킬. 시나리오별 에이전트 구성과 워크플로우를 정의.
-템플릿: `references/orchestrator-template.md` 참조.
-**실행 모드를 반드시 명시** — 에이전트 팀(기본) 또는 서브 에이전트.
+### 文件结构
+
+```text
+project/
+├── opencode.json
+├── AGENTS.md
+└── .opencode/
+    ├── agents/
+    │   ├── security-reviewer.md
+    │   ├── performance-reviewer.md
+    │   └── test-reviewer.md
+    └── skills/
+        └── code-review/
+            └── SKILL.md
+```
+
+### OpenCode agent 示例：`security-reviewer.md`
+
+```markdown
+---
+description: "审查认证、授权、输入校验、敏感数据泄露和依赖风险。用户请求安全审查、漏洞排查、代码审计时使用。"
+mode: subagent
+permission:
+  edit: deny
+  bash: ask
+---
+
+# Security Reviewer — 安全审查专家
+
+你负责从安全角度审查代码变更，优先发现可被真实利用的问题。
+
+## 核心职责
+1. 检查认证、授权、输入校验和数据泄露风险。
+2. 标注文件路径、风险等级、影响面和修复建议。
+3. 将结果写入 `_workspace/01_security_review.md`。
+
+## 文件协作协议
+- 输入: `_workspace/00_input.md` 和用户指定的代码范围。
+- 输出: `_workspace/01_security_review.md`。
+- 完成后返回摘要，列出高风险问题和未覆盖范围。
+```
+
+### OpenCode orchestration 要点
+
+- `AGENTS.md` 中只登记 code review harness 指针。
+- `opencode.json` 中只添加 `$schema`、`instructions`、`skills.paths`。
+- 不使用 `TeamCreate`、`SendMessage`、`TaskCreate`、`TaskUpdate`、`TeamDelete` 或 `## 团队通信协议`。
+- 中文请求时，最终报告和测试场景也写中文。
+
+---
+
+## 产物模式总结
+
+### Agent 定义文件
+
+位置：Claude Code 使用 `项目/.claude/agents/{agent-name}.md`，OpenCode 使用 `项目/.opencode/agents/{agent-name}.md`。
+
+必需章节：核心职责、工作原则、输入/输出协议、错误处理、协作。
+
+Claude Code team 模式额外章节：**团队通信协议**，说明消息收发和任务请求范围。
+
+OpenCode 额外章节：**文件协作协议**，说明 `_workspace/` 输入/输出路径和 handoff 顺序。
+
+### Skill 文件结构
+
+位置：Claude Code 使用 `项目/.claude/skills/{skill-name}/SKILL.md`，OpenCode 使用 `项目/.opencode/skills/{skill-name}/SKILL.md`。
+
+全局 Claude Code skill 可位于 `~/.claude/skills/{skill-name}/SKILL.md`。
+
+### 集成 Skill，也就是 Orchestrator
+
+orchestrator 是协调整个团队的顶层 skill，定义场景对应的 agent 配置和工作流。模板见 `references/orchestrator-template.md`。
+
+必须明确执行模式：Claude Code Agent Teams、Claude Code Sub-agents、Claude Code Hybrid 或 OpenCode orchestrator + subagents。

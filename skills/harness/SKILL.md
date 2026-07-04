@@ -1,457 +1,444 @@
 ---
 name: harness
-description: "하네스를 구성합니다. 전문 에이전트를 정의하며, 해당 에이전트가 사용할 스킬을 생성하는 메타 스킬. (1) '하네스 구성해줘', '하네스 구축해줘' 요청 시, (2) '하네스 설계', '하네스 엔지니어링' 요청 시, (3) 새로운 도메인/프로젝트에 대한 하네스 기반 자동화 체계를 구축할 때, (4) 하네스 구성을 재구성하거나 확장할 때, (5) '하네스 점검', '하네스 감사', '하네스 현황', '에이전트/스킬 동기화' 등 기존 하네스 운영/유지보수 요청 시 사용."
+description: "构建、设计和维护目标项目 harness。为 Claude Code 或 OpenCode 定义专业 agents，并生成这些 agents 使用的 skills。适用于：(1) '配置 harness'、'构建 harness'、'build a harness'，(2) '设计智能体团队'、'agent team 设计'，(3) 生成 OpenCode agents/skills、`.opencode/agents`、`.opencode/skills`、AGENTS.md，(4) 为新领域/新项目搭建基于 harness 的自动化体系，(5) '检查 harness'、'审计 harness'、'同步智能体/技能' 等目标项目既有 harness 运维请求。本仓库自身优化、发布前检查和 OpenCode 配置一致性检查使用 optimization-audit。"
 ---
 
 # Harness — Agent Team & Skill Architect
 
-도메인/프로젝트에 맞는 하네스를 구성하고, 각 에이전트의 역할을 정의하며, 에이전트가 사용할 스킬을 생성하는 메타 스킬.
+这个 meta-skill 用于为目标领域或项目配置 harness：设计 agent team，定义各 agent 的职责，并生成它们使用的 skills。它同时支持 Claude Code 和 OpenCode 两种运行时。
 
-**핵심 원칙:**
-1. 에이전트 정의(`.claude/agents/`)와 스킬(`.claude/skills/`)을 생성한다.
-2. **에이전트 팀을 기본 실행 모드로 사용한다.**
-3. **CLAUDE.md에 하네스 포인터를 등록한다.** — 새 세션에서 오케스트레이터 스킬이 트리거되도록 최소한의 포인터(트리거 규칙 + 변경 이력)만 기록한다.
-4. **하네스는 고정물이 아니라 진화하는 시스템이다.** — 매 실행 후 피드백을 반영하고, 에이전트·스킬·CLAUDE.md를 지속 갱신한다.
+**核心原则：**
+1. 按所选运行时生成 agent 和 skill。Claude Code 使用 `.claude/agents/`、`.claude/skills/`；OpenCode 使用 `.opencode/agents/`、`.opencode/skills/`。
+2. **Claude Code 默认使用 Agent Teams。OpenCode 默认使用 orchestrator + subagents + `_workspace/` 文件交接。** 不要把 OpenCode 说成支持 `TeamCreate`、`SendMessage`、`TaskCreate` 等 Claude Code Agent Teams primitives。
+3. **登记运行时指针。** Claude Code 写入 `CLAUDE.md`，OpenCode 写入 `AGENTS.md`，只记录最小指针：触发规则和变更记录。
+4. **harness 是会演化的系统。** 每次运行后根据反馈更新 agents、skills 和运行时指针文档。
 
-## 워크플로우
+## 工作流
 
-### Phase 0: 현황 감사
+### Phase 0: 现状审计
 
-하네스 스킬이 트리거되면 가장 먼저 기존 하네스 현황을 확인한다.
+触发 harness skill 后，先确认目标项目已有状态和目标运行时。
 
-1. `프로젝트/.claude/agents/`, `프로젝트/.claude/skills/`, `프로젝트/CLAUDE.md`를 읽는다
-2. 현황에 따라 실행 모드를 분기한다:
-   - **신규 구축**: 에이전트/스킬 디렉토리가 없거나 비어있음 → Phase 1부터 전체 실행
-   - **기존 확장**: 기존 하네스가 있고 새 에이전트/스킬 추가 요청 → 아래 Phase 선택 매트릭스에 따라 필요한 Phase만 실행
-   - **운영/유지보수**: 기존 하네스의 감사·수정·동기화 요청 → Phase 7-5 운영/유지보수 워크플로우로 이동
+1. 检查运行时信号：
+   - Claude Code: `项目/.claude/`、`项目/CLAUDE.md`
+   - OpenCode: `项目/.opencode/`、`项目/opencode.json`、`项目/opencode.jsonc`、`项目/AGENTS.md`
+   - `.claude-plugin/` 是 Claude plugin 发布包信号；只有用户明确要求 Claude plugin 或 Claude Code 发布面时，才作为目标运行时判断依据
+   - 如果两者同时存在，用一句话询问用户要修改哪个运行时
+2. 按运行时读取现有文件：
+   - Claude Code: `项目/.claude/agents/`、`项目/.claude/skills/`、`项目/CLAUDE.md`
+   - OpenCode: `项目/.opencode/agents/`、`项目/.opencode/skills/`、`项目/AGENTS.md`、`项目/opencode.json*`
+3. 根据现状选择执行路径：
+   - **新建**: agents/skills 目录不存在或为空，从 Phase 1 完整执行
+   - **扩展**: 已有 harness 且用户要求新增 agent/skill，按下面的 Phase 选择矩阵执行必要阶段
+   - **运维**: 用户要求审计、修复、同步既有 harness，进入 Phase 7-5 运维工作流
 
-   **기존 확장 시 Phase 선택 매트릭스:**
-   | 변경 유형 | Phase 1 | Phase 2 | Phase 3 | Phase 4 | Phase 5 | Phase 6 |
-   |----------|---------|---------|---------|---------|---------|---------|
-   | 에이전트 추가 | 건너뜀 (Phase 0 결과 활용) | 배치 결정만 | 필수 (3-0 포함) | 전용 스킬 필요 시 (4-0 포함) | 오케스트레이터 수정 | 필수 |
-   | 스킬 추가/수정 | 건너뜀 | 건너뜀 | 건너뜀 | 필수 (4-0 포함) | 연결 변경 시 | 필수 |
-   | 아키텍처 변경 | 건너뜀 | 필수 | 영향받는 에이전트만 (3-0 포함) | 영향받는 스킬만 (4-0 포함) | 필수 | 필수 |
-3. 기존 에이전트/스킬 목록과 CLAUDE.md 기록을 대조하여 불일치(drift)를 감지한다
-4. 감사 결과를 사용자에게 요약 보고하고, 실행 계획을 확인받는다
+**既有扩展时的 Phase 选择矩阵：**
 
-### Phase 1: 도메인 분석
-1. 사용자 요청에서 도메인/프로젝트 파악
-2. 핵심 작업 유형 식별 (생성, 검증, 편집, 분석 등)
-3. Phase 0 감사 결과를 기반으로 기존 에이전트/스킬과의 충돌/중복 분석
-4. 프로젝트 코드베이스 탐색 — 기술 스택, 데이터 모델, 주요 모듈 파악
-5. **사용자 숙련도 감지** — 대화의 맥락 단서(사용 용어, 질문 수준)로 기술 수준을 파악하고, 이후 커뮤니케이션 톤을 조절한다. 코딩 경험이 적은 사용자에게는 "assertion", "JSON schema" 같은 용어를 설명 없이 쓰지 않는다.
+| 变更类型 | Phase 1 | Phase 2 | Phase 3 | Phase 4 | Phase 5 | Phase 6 |
+|----------|---------|---------|---------|---------|---------|---------|
+| 新增 agent | 跳过，使用 Phase 0 结果 | 只决定放置位置 | 必须，含 3-0 | 需要专属 skill 时，含 4-0 | 修改 orchestrator | 必须 |
+| 新增/修改 skill | 跳过 | 跳过 | 跳过 | 必须，含 4-0 | 连接关系变化时 | 必须 |
+| 架构调整 | 跳过 | 必须 | 只改受影响 agents，含 3-0 | 只改受影响 skills，含 4-0 | 必须 | 必须 |
 
-### Phase 2: 팀 아키텍처 설계
+4. 对比现有 agents/skills 与运行时指针文档，发现 drift
+5. 向用户汇报审计结果和执行计划
 
-#### 2-1. 실행 모드 선택
+运行时细节优先参考 `references/runtime-adapters.md`。
 
-**에이전트 팀이 최우선 기본값이다.** 2개 이상의 에이전트가 협업할 때는 반드시 에이전트 팀을 먼저 검토한다. 팀원 간 직접 통신(SendMessage)과 공유 작업 목록(TaskCreate)으로 자체 조율하며, 발견 공유·상충 토론·누락 보완이 결과 품질을 높인다.
+### Phase 1: 领域分析
 
-| 모드 | 언제 사용 | 특성 |
+1. 从用户请求中识别领域、项目和目标产物
+2. 识别核心任务类型：生成、验证、编辑、分析、迁移等
+3. 基于 Phase 0 审计结果分析与既有 agents/skills 的冲突或重复
+4. 浏览目标代码库，了解技术栈、数据模型和主要模块
+5. **识别用户熟练度**：根据用词和问题深度调整沟通方式。对编码经验较少的用户，不要直接使用 `assertion`、`JSON schema` 等术语而不解释。
+
+### Phase 2: 团队架构设计
+
+#### 2-1. 选择执行模式
+
+执行模式必须跟运行时匹配。Claude Code 中 Agent Teams 是优先默认值。OpenCode 没有等价团队通信 primitive，因此默认由 orchestrator 调用 subagents，并通过 `_workspace/` 文件连接结果。
+
+| 模式 | 使用场景 | 特性 |
 |------|----------|------|
-| **에이전트 팀** (기본) | 2명 이상 협업, 실시간 조율·피드백 교환이 필요, 중간 산출물 상호 참조 | `TeamCreate` + `SendMessage` + `TaskCreate`로 자체 조율 |
-| **서브 에이전트** (대안) | 단일 에이전트 작업, 결과만 메인에 반환하면 충분, 팀 통신 오버헤드가 과할 때 | `Agent` 도구 직접 호출, `run_in_background`로 병렬 |
-| **하이브리드** | Phase마다 특성이 다를 때 — 예: 병렬 수집(서브) → 합의 기반 통합(팀) | Phase 단위로 팀/서브를 섞어 구성 |
+| **Claude Code Agent Teams** | Claude Code 中需要 2 个以上 agents 协作、实时协调、交叉反馈 | `TeamCreate` + `SendMessage` + `TaskCreate`，团队可自协调 |
+| **Claude Code Sub-agents** | 单 agent 任务，或只需要返回结果、不需要团队通信 | 直接调用 `Agent`，可用 `run_in_background` 并行 |
+| **OpenCode Orchestrator + Subagents** | OpenCode 中需要角色拆分 | primary orchestrator 调用 subagents，通过 `_workspace/` handoff |
+| **Hybrid** | 不同 Phase 特性不同 | Claude Code 混合 team/subagent；OpenCode 混合 subagent 阶段和文件整合阶段 |
 
-**의사결정 순서:**
-1. 먼저 에이전트 팀으로 설계 가능한지 검토한다 — 2명 이상이면 기본값
-2. 팀 통신이 구조적으로 불필요하고(결과 전달만), 팀 오버헤드가 이득보다 클 때만 서브 에이전트 선택
-3. Phase별 특성이 확연히 다르면 하이브리드 고려 — 각 Phase의 실행 모드를 오케스트레이터에 명시
+**决策顺序：**
+1. 先确认运行时。
+2. Claude Code 且需要 2 个以上 agents 时，默认设计为 Agent Teams。
+3. OpenCode 时，设计为 orchestrator + subagents + `_workspace/` 文件交接。
+4. 只有当团队通信没有结构性价值，且仅需结果汇总时，才选择 Claude Code Sub-agents。
+5. 如果不同 Phase 明显不同，采用 hybrid，并在 orchestrator 中标明每个 Phase 的执行模式。
 
-> 상세 비교표와 패턴별 의사결정 트리는 `references/agent-design-patterns.md`의 "실행 모드" 참조.
+详细比较和决策树见 `references/agent-design-patterns.md`。
 
-#### 2-2. 아키텍처 패턴 선택
+#### 2-2. 选择架构模式
 
-1. 작업을 전문 영역으로 분해
-2. 에이전트 팀 구조 결정 (아키텍처 패턴은 `references/agent-design-patterns.md` 참조)
-   - **파이프라인**: 순차 의존 작업
-   - **팬아웃/팬인**: 병렬 독립 작업
-   - **전문가 풀**: 상황별 선택 호출
-   - **생성-검증**: 생성 후 품질 검수
-   - **감독자**: 중앙 에이전트가 상태 관리 및 동적 분배
-   - **계층적 위임**: 상위 에이전트가 하위에 재귀적 위임
+1. 将任务拆成专业领域
+2. 选择 agent team 结构：
+   - **Pipeline**: 顺序依赖任务
+   - **Fan-out/Fan-in**: 并行独立任务后汇总
+   - **Expert Pool**: 按场景选择专家
+   - **Producer-Reviewer**: 生成后质量审核
+   - **Supervisor**: 中央 agent 管理状态并动态分配
+   - **Hierarchical Delegation**: 上级递归委派给下级
 
-#### 2-3. 에이전트 분리 기준
+#### 2-3. Agent 拆分标准
 
-전문성·병렬성·컨텍스트·재사용성 4축으로 판단한다. 상세 기준표는 `references/agent-design-patterns.md`의 "에이전트 분리 기준" 참조. 기존 에이전트와의 중복·재사용 검토는 Phase 3-0에서 다룬다.
+从专业性、并行性、上下文负担、可复用性四个维度判断。详细表见 `references/agent-design-patterns.md`。既有 agent 的重复和复用在 Phase 3-0 处理。
 
-### Phase 3: 에이전트 정의 생성
+### Phase 3: 生成 Agent 定义
 
-#### 3-0. 기존 에이전트 중복 검토
+#### 3-0. 检查既有 Agent 重复
 
-신규 에이전트 생성 전, `프로젝트/.claude/agents/`의 기존 에이전트와 중복 여부를 확인한다. 하네스를 반복 구축하다 보면 역할이 겹치는 에이전트가 다른 이름으로 누적되기 쉽다.
+新建 agent 前，检查所选运行时的现有 agents：`.claude/agents/` 或 `.opencode/agents/`。重复构建 harness 时，角色相近的 agents 很容易以不同名称累积。
 
-> 중복 분류 기준과 재사용 설계는 `references/agent-design-patterns.md`의 "에이전트 재사용 설계" 참조.
+重复分类和复用设计见 `references/agent-design-patterns.md`。
 
-**모든 에이전트는 반드시 `프로젝트/.claude/agents/{name}.md` 파일로 정의한다.** 에이전트 정의 파일 없이 Agent 도구의 prompt에 역할을 직접 넣는 것은 금지한다. 이유:
-- 에이전트 정의가 파일로 존재해야 다음 세션에서 재사용 가능
-- 팀 통신 프로토콜이 명시되어야 에이전트 간 협업 품질 보장
-- 하네스의 핵심 가치는 에이전트(누가)와 스킬(어떻게)의 분리
+**所有 agents 都必须写成运行时对应的 agent 文件。** Claude Code 使用 `项目/.claude/agents/{name}.md`，OpenCode 使用 `项目/.opencode/agents/{name}.md`。禁止只把角色写进工具调用 prompt 而不创建 agent 文件。原因：
 
-빌트인 타입(`general-purpose`, `Explore`, `Plan`)을 사용하더라도 에이전트 정의 파일은 생성한다. 빌트인 타입은 Agent 도구의 `subagent_type` 파라미터로 지정하고, 에이전트 정의 파일에는 역할·원칙·프로토콜을 담는다.
+- 文件化定义才能在下一次会话复用
+- 协作协议必须明确，团队协作质量才稳定
+- harness 的核心价值是把 agent 的“谁”和 skill 的“怎么做”分离
 
-**모델 설정:** 모든 에이전트는 `model: "opus"`를 사용한다. Agent 도구 호출 시 반드시 `model: "opus"` 파라미터를 명시한다. 하네스의 품질은 에이전트의 추론 능력에 직결되며, opus가 최고 품질을 보장한다.
+即使 Claude Code 使用内置类型 `general-purpose`、`Explore`、`Plan`，也要创建 agent 定义文件。内置类型用于 Agent 工具的 `subagent_type` 参数，agent 文件保存角色、原则和协议。OpenCode agent 文件在 frontmatter 中写 `mode: subagent` 或 `mode: primary`，正文写角色、原则和输入/输出协议。
 
-**팀 재구성:** 에이전트 팀은 세션당 한 팀만 활성화할 수 있지만, Phase 간에 팀을 해체하고 새 팀을 구성할 수 있다. 파이프라인 패턴처럼 Phase별로 다른 전문가 조합이 필요하면, 이전 팀의 산출물을 파일로 저장한 뒤 팀을 정리하고 새 팀을 생성한다.
+**模型设置：** Claude Code agent 使用 `model: "opus"`，调用 Agent 工具时必须显式传入 `model: "opus"`。OpenCode 尊重用户已有 `opencode.json` 中的 model/provider 配置；除非用户明确要求，不要在生成的配置中添加 `model` 或 `provider`。
 
-각 에이전트를 `프로젝트/.claude/agents/{name}.md`에 정의한다. 필수 섹션: 핵심 역할, 작업 원칙, 입력/출력 프로토콜, 에러 핸들링, 협업. 에이전트 팀 모드에서는 `## 팀 통신 프로토콜` 섹션을 추가하여 메시지 수신/발신 대상과 작업 요청 범위를 명시한다.
+**团队重组：** Claude Code 每个会话只能有一个活跃 team，但可以在 Phase 间解散旧 team 并创建新 team。若 pipeline 每个阶段需要不同专家组合，先把前一 team 的产物写入文件，清理 team，再创建下一 team。
 
-> 정의 템플릿과 실제 파일 전문은 `references/agent-design-patterns.md`의 "에이전트 정의 구조" + `references/team-examples.md` 참조.
+每个 agent 文件必须包含：核心职责、工作原则、输入/输出协议、错误处理、协作协议。Claude Code Agent Teams 模式增加 `## 团队通信协议`，写明消息收发对象和任务请求范围。OpenCode 增加 `## 文件协作协议`，写明 `_workspace/` 输入、输出和 handoff 顺序。
 
-**QA 에이전트 포함 시 필수 사항:**
-- QA 에이전트는 `general-purpose` 타입을 사용하라 (`Explore`는 읽기 전용이므로 검증 스크립트 실행 불가)
-- QA의 핵심은 "존재 확인"이 아니라 **"경계면 교차 비교"** — API 응답과 프론트 훅을 동시에 읽고 shape을 비교
-- QA는 전체 완성 후 1회가 아니라, **각 모듈 완성 직후 점진적으로 실행** (incremental QA)
-- 상세 가이드: `references/qa-agent-guide.md` 참조
+定义模板见 `references/agent-design-patterns.md` 和 `references/team-examples.md`。
 
-### Phase 4: 스킬 생성
+**包含 QA agent 时的要求：**
 
-각 에이전트가 사용할 스킬을 `프로젝트/.claude/skills/{name}/SKILL.md`에 생성한다. 상세 작성 가이드는 `references/skill-writing-guide.md` 참조.
+- Claude Code QA agent 使用 `general-purpose` 类型；`Explore` 只读，无法执行验证脚本
+- OpenCode QA agent 使用 `.opencode/agents/{name}.md`，frontmatter 必须包含 `mode: subagent`，并通过 `_workspace/` 文件交接验证结果
+- QA 重点不是“存在检查”，而是**边界交叉比较**：同时读取 API 响应和前端 hook，比对 shape
+- QA 不只在全部完成后执行一次，而是在每个模块完成后增量执行
+- 详见 `references/qa-agent-guide.md`
 
-#### 4-0. 기존 스킬 중복 검토
+### Phase 4: 生成 Skills
 
-신규 스킬 생성 전, `프로젝트/.claude/skills/`의 기존 스킬과 중복 여부를 확인한다. 하네스를 반복 구축하다 보면 기능이 겹치는 스킬이 다른 이름으로 누적되기 쉽다.
+按运行时创建每个 agent 使用的 skills。Claude Code 使用 `项目/.claude/skills/{name}/SKILL.md`，OpenCode 使用 `项目/.opencode/skills/{name}/SKILL.md`。详细写法见 `references/skill-writing-guide.md`。
 
-> 중복 분류 기준과 일반화 패턴은 `references/skill-writing-guide.md`의 "스킬 재사용 설계" 참조.
+#### 4-0. 检查既有 Skill 重复
 
-#### 4-1. 스킬 구조
+新建 skill 前，检查所选运行时的现有 skills：`.claude/skills/` 或 `.opencode/skills/`。重复构建 harness 时，功能重叠的 skills 很容易以不同名称累积。
 
-```
+重复分类和泛化方式见 `references/skill-writing-guide.md`。
+
+#### 4-1. Skill 结构
+
+```text
 skill-name/
-├── SKILL.md (필수)
-│   ├── YAML frontmatter (name, description 필수)
-│   └── Markdown 본문
-└── Bundled Resources (선택)
-    ├── scripts/    - 반복/결정적 작업용 실행 코드
-    ├── references/ - 조건부 로딩하는 참조 문서
-    └── assets/     - 출력에 사용되는 파일 (템플릿, 이미지 등)
+├── SKILL.md (必需)
+│   ├── YAML frontmatter (name, description 必需)
+│   └── Markdown 正文
+└── Bundled Resources (可选)
+    ├── scripts/    - 重复、确定性的可执行代码
+    ├── references/ - 按需读取的参考文档
+    └── assets/     - 输出使用的文件，如模板、图片
 ```
 
-#### 4-2. Description 작성 — 적극적 트리거 유도
+#### 4-2. Description 写法：主动触发
 
-description은 스킬의 유일한 트리거 메커니즘이다. Claude는 트리거를 보수적으로 판단하는 경향이 있으므로, description을 **적극적("pushy")**으로 작성한다.
+description 是 skill 的核心触发机制。Claude Code 和 OpenCode 都会从 available skills 的 name + description 判断是否使用 skill，因此 description 要写得主动、具体。OpenCode 中文路径中，把中文触发表达放在前面。
 
-**나쁜 예:** `"PDF 문서를 처리하는 스킬"`
-**좋은 예:** `"PDF 파일 읽기, 텍스트/테이블 추출, 병합, 분할, 회전, 워터마크, 암호화, OCR 등 모든 PDF 작업을 수행. .pdf 파일을 언급하거나 PDF 산출물을 요청하면 반드시 이 스킬을 사용할 것."`
+**差例：** `"处理 PDF 文档的 skill"`
 
-핵심: 스킬이 하는 일 + 구체적 트리거 상황을 모두 기술하고, 유사하지만 트리거하면 안 되는 경우와 구분되도록 작성.
+**好例：** `"读取 PDF 文件，提取文本/表格，合并、拆分、旋转、水印、加密、OCR。用户提到 .pdf、PDF 报告或需要从 PDF 提取结构化数据时必须使用此技能。"`
 
-#### 4-3. 본문 작성 원칙
+核心：同时写清 skill 做什么、何时触发，并区分不该触发的边界。
 
-| 원칙 | 설명 |
+#### 4-3. 正文写作原则
+
+| 原则 | 说明 |
 |------|------|
-| **Why를 설명하라** | "ALWAYS/NEVER" 같은 강압적 지시 대신, 왜 그렇게 해야 하는지 이유를 전달한다. LLM은 이유를 이해하면 엣지 케이스에서도 올바르게 판단한다. |
-| **Lean하게 유지** | 컨텍스트 윈도우는 공공재다. SKILL.md 본문은 500줄 이내를 목표로, 무게를 벌지 않는 내용은 삭제하거나 references/로 이동한다. |
-| **일반화하라** | 특정 예시에만 맞는 좁은 규칙보다, 원리를 설명하여 다양한 입력에 대응할 수 있게 한다. 오버피팅 금지. |
-| **반복 코드는 번들링** | 테스트 실행에서 에이전트들이 공통으로 작성하는 스크립트가 발견되면 `scripts/`에 미리 번들링한다. |
-| **명령형으로 작성** | "~한다", "~하라" 형태의 명령형/지시형 어조를 사용한다. |
+| **说明原因** | 少用空泛的 ALWAYS/NEVER，写明为什么。LLM 理解原因后，在边界情况中更稳定。 |
+| **保持精简** | 上下文窗口是公共资源。SKILL.md 目标小于 500 行，细节移到 references/。 |
+| **泛化规则** | 不针对单个例子打补丁，提炼可覆盖多输入的原则。 |
+| **打包重复代码** | 测试中 agents 反复写同一脚本时，把脚本放入 `scripts/`。 |
+| **使用命令式** | 用“执行、检查、输出、不要”等指令式表达。 |
 
-#### 4-4. Progressive Disclosure (단계적 정보 공개)
+#### 4-4. Progressive Disclosure
 
-스킬은 3단계 로딩 시스템으로 컨텍스트를 관리한다:
+skill 使用三层加载控制上下文：
 
-| 단계 | 로딩 시점 | 크기 목표 |
+| 层级 | 加载时机 | 大小目标 |
 |------|----------|----------|
-| **Metadata** (name + description) | 항상 컨텍스트에 존재 | ~100단어 |
-| **SKILL.md 본문** | 스킬 트리거 시 | <500줄 |
-| **references/** | 필요할 때만 | 무제한 (스크립트는 로딩 없이 실행 가능) |
+| **Metadata** | 始终在上下文中 | 约 100 词 |
+| **SKILL.md 正文** | skill 触发时 | 小于 500 行 |
+| **references/** | 需要时读取 | 不限，脚本可不读直接执行 |
 
-**크기 관리 규칙:**
-- SKILL.md가 500줄에 근접하면 세부 내용을 references/로 분리하고, 본문에 "언제 이 파일을 읽으라"는 포인터를 남긴다
-- 300줄 이상의 reference 파일에는 상단에 **목차(ToC)**를 포함한다
-- 도메인/프레임워크별 변형이 있으면 references/ 하위에 도메인별로 분리하여, 관련 파일만 로드한다
+**大小管理规则：**
 
-```
+- SKILL.md 接近 500 行时，把细节拆到 references/，正文保留何时读取的指针
+- 300 行以上 reference 文件顶部必须有目录
+- 有领域/框架差异时，在 references/ 下按领域拆分，只读相关文件
+
+```text
 cloud-deploy/
-├── SKILL.md (워크플로우 + 선택 가이드)
+├── SKILL.md (工作流 + 选择指南)
 └── references/
-    ├── aws.md    ← AWS 선택 시만 로드
+    ├── aws.md    <- 仅选择 AWS 时读取
     ├── gcp.md
     └── azure.md
 ```
 
-#### 4-5. 스킬-에이전트 연결 원칙
+#### 4-5. Skill 与 Agent 连接原则
 
-- 에이전트 1개 ↔ 스킬 1~N개 (1:1 또는 1:다)
-- 여러 에이전트가 공유하는 스킬도 가능
-- 스킬은 "어떻게 하는가"를 담고, 에이전트는 "누가 하는가"를 담는다
+- 1 个 agent 可连接 1 到多个 skills
+- 多个 agents 可共享同一 skill
+- skill 描述“怎么做”，agent 描述“谁来做”
 
-> 상세 작성 패턴, 예시, 데이터 스키마 표준은 `references/skill-writing-guide.md` 참조.
+详细写法、示例和数据 schema 见 `references/skill-writing-guide.md`。
 
-### Phase 5: 통합 및 오케스트레이션
+### Phase 5: 集成与编排
 
-오케스트레이터는 스킬의 특수한 형태로, 개별 에이전트와 스킬을 하나의 워크플로우로 엮어 팀 전체를 조율한다. Phase 4에서 생성한 개별 스킬이 "각 에이전트가 무엇을 어떻게 하는가"를 정의한다면, 오케스트레이터는 "누가 언제 어떤 순서로 협업하는가"를 정의한다. 구체적 템플릿은 `references/orchestrator-template.md` 참조.
+orchestrator 是一个顶层 skill 或 primary agent，用来把各 agents 和 skills 组合成完整工作流。Phase 4 的 skills 定义每个 agent 如何完成任务；orchestrator 定义谁在什么时候、按什么顺序协作。模板见 `references/orchestrator-template.md` 和 `references/runtime-adapters.md`。
 
-**기존 확장 시 오케스트레이터 수정:** 신규 구축이 아닌 기존 확장일 때는 오케스트레이터를 새로 생성하지 않고 기존 오케스트레이터를 수정한다. 에이전트 추가 시 팀 구성·작업 할당·데이터 흐름에 새 에이전트를 반영하고, description에 새 에이전트 관련 트리거 키워드를 추가한다.
+**扩展既有 harness 时修改 orchestrator：** 不要重新创建一个新的 orchestrator。把新增 agent 反映到团队配置、任务分配和数据流中，并在 description 里加入相关触发词。
 
-Phase 2-1에서 선택한 실행 모드에 따라 오케스트레이터 패턴이 달라진다:
+#### 5-0. Orchestrator 模式
 
-#### 5-0. 오케스트레이터 패턴 (모드별)
+**Claude Code Agent Teams:** orchestrator 通过 `TeamCreate` 创建 team，用 `TaskCreate` 分配任务。成员用 `SendMessage` 直接沟通并自协调。leader 监控进度并整合结果。
 
-**에이전트 팀 패턴 (기본):**
-오케스트레이터가 `TeamCreate`로 팀을 구성하고, `TaskCreate`로 작업을 할당한다. 팀원들은 `SendMessage`로 직접 통신하며 자체 조율한다. 리더(오케스트레이터)는 진행 상황을 모니터링하고 결과를 종합한다.
-
-```
-[오케스트레이터/리더]
+```text
+[orchestrator/leader]
     ├── TeamCreate(team_name, members)
     ├── TaskCreate(tasks with dependencies)
-    ├── 팀원들이 자체 조율 (SendMessage)
-    ├── 결과 수집 및 종합
-    └── 팀 정리
+    ├── team members coordinate through SendMessage
+    ├── collect and integrate outputs
+    └── clean up team
 ```
 
-**서브 에이전트 패턴 (대안):**
-오케스트레이터가 `Agent` 도구로 서브 에이전트를 직접 호출한다. 병렬 실행은 `run_in_background: true`, 결과는 메인에게만 반환된다. 팀 통신이 불필요하고 오버헤드를 줄이고 싶을 때 사용.
+**Claude Code Sub-agents:** orchestrator 直接调用 `Agent`。并行执行用 `run_in_background: true`，结果只返回给主上下文。适合不需要团队通信的场景。
 
+**OpenCode Orchestrator + Subagents:** OpenCode 不使用 `TeamCreate`、`SendMessage`、`TaskCreate`。orchestrator 维护任务清单，调用 specialist subagents，所有中间产物通过 `_workspace/` 文件交接。
+
+```text
+[OpenCode orchestrator]
+    ├── write task plan (`_workspace/tasks.md`)
+    ├── run subagent-1 -> `_workspace/01_subagent_1.md`
+    ├── run subagent-2 -> `_workspace/01_subagent_2.md`
+    ├── read files and integrate results
+    └── produce final output
 ```
-[오케스트레이터]
-    ├── Agent(agent-1, run_in_background=true)
-    ├── Agent(agent-2, run_in_background=true)
-    ├── 결과 대기 및 수집
-    └── 통합 산출물 생성
-```
 
-**하이브리드 패턴:**
-Phase마다 다른 모드를 섞어 구성한다. 자주 쓰이는 조합:
-- **병렬 수집(서브) → 합의 통합(팀)**: Phase 2에서 서브 에이전트로 독립 자료를 병렬 수집 → Phase 3에서 팀을 만들어 토론·합의 기반 통합
-- **팀 생성(팀) → 검증(서브)**: Phase 2에서 팀이 초안 생성 → Phase 3에서 단일 서브 에이전트가 독립 검증
-- **Phase 간 팀 재구성**: 각 Phase마다 `TeamDelete` 후 새 `TeamCreate`, 사이에 서브 에이전트 호출 삽입
+**Hybrid:** 按 Phase 混合模式。常见组合：
 
-하이브리드 선택 시 오케스트레이터의 각 Phase 섹션 상단에 해당 Phase의 실행 모드를 명시한다 (예: `**실행 모드:** 에이전트 팀`).
+- 并行收集（subagents）-> 共识整合（team）
+- team 生成 -> subagent 独立验证
+- Phase 间 `TeamDelete` 后重新 `TeamCreate`
+- OpenCode 并行 subagents -> 文件整合和验证
 
-#### 5-1. 데이터 전달 프로토콜
+使用 hybrid 时，在 orchestrator 的每个 Phase 顶部标明执行模式，例如 `**执行模式:** Agent Teams`。
 
-오케스트레이터 내에 에이전트 간 데이터 전달 방식을 명시한다:
+#### 5-1. 数据交接协议
 
-| 전략 | 방식 | 적용 모드 | 적합한 경우 |
-|------|------|----------|-----------|
-| **메시지 기반** | `SendMessage`로 팀원 간 직접 통신 | 팀 | 실시간 조율, 피드백 교환, 가벼운 상태 전달 |
-| **태스크 기반** | `TaskCreate`/`TaskUpdate`로 작업 상태 공유 | 팀 | 진행상황 추적, 의존 관계 관리, 작업 자체 요청 |
-| **파일 기반** | 약속된 경로에 파일을 쓰고 읽음 | 팀 + 서브 | 대용량 데이터, 구조화된 산출물, 감사 추적 필요 |
-| **반환값 기반** | `Agent` 도구의 반환 메시지 | 서브 | 서브 에이전트 결과를 메인이 직접 수집 |
+| 策略 | 方式 | 模式 | 适用情况 |
+|------|------|------|----------|
+| **消息** | `SendMessage` 直接通信 | Claude Code team | 实时协调、反馈、轻量状态 |
+| **任务** | `TaskCreate`/`TaskUpdate` | Claude Code team | 进度追踪、依赖关系、任务认领 |
+| **文件** | 约定路径写入/读取 | team、subagent、OpenCode | 大数据、结构化产物、审计追踪 |
+| **返回值** | `Agent` 返回消息 | Claude Code subagent | 主上下文直接收集结果 |
 
-**권장 조합 (팀 모드):** 태스크 기반(조율) + 파일 기반(산출물) + 메시지 기반(실시간 소통)
-**권장 조합 (서브 모드):** 반환값 기반(결과 수집) + 파일 기반(대용량 산출물)
-**하이브리드:** 각 Phase의 실행 모드에 맞춰 해당 조합 적용
+推荐组合：
 
-파일 기반 전달 시 규칙:
-- 작업 디렉토리 하위에 `_workspace/` 폴더를 만들어 중간 산출물 저장
-- 파일명 컨벤션: `{phase}_{agent}_{artifact}.{ext}` (예: `01_analyst_requirements.md`)
-- 최종 산출물만 사용자 지정 경로에 출력, 중간 파일(`_workspace/`)은 보존 (사후 검증·감사 추적용)
+- Team: 任务 + 文件 + 消息
+- Sub-agent: 返回值 + 文件
+- OpenCode: 文件必需 + `_workspace/tasks.md` + subagent 返回摘要
+- Hybrid: 按每个 Phase 的模式选择
 
-#### 5-2. 에러 핸들링
+文件交接规则：
 
-오케스트레이터 내에 에러 처리 방침을 포함한다. 핵심 원칙: 1회 재시도 후 재실패 시 해당 결과 없이 진행(보고서에 누락 명시), 상충 데이터는 삭제하지 않고 출처 병기.
+- 在工作目录下创建 `_workspace/` 保存中间产物
+- 文件名：`{phase}_{agent}_{artifact}.{ext}`，例如 `01_analyst_requirements.md`
+- 只把最终产物写到用户指定路径；保留 `_workspace/` 便于验证和审计
 
-> 에러 유형별 전략표와 구현 상세는 `references/orchestrator-template.md`의 "에러 핸들링" 참조.
+#### 5-2. 错误处理
 
-#### 5-3. 팀 크기 가이드라인
+orchestrator 必须包含错误处理。原则：失败后重试一次；再次失败时继续处理可用结果，并在报告中明确缺口；冲突数据保留并标注来源，不要静默删除。
 
-| 작업 규모 | 권장 팀원 수 | 팀원당 작업 수 |
-|----------|------------|--------------|
-| 소규모 (5~10개 작업) | 2~3명 | 3~5개 |
-| 중규모 (10~20개 작업) | 3~5명 | 4~6개 |
-| 대규모 (20개+ 작업) | 5~7명 | 4~5개 |
+详细策略见 `references/orchestrator-template.md`。
 
-> 팀원이 많을수록 조율 오버헤드가 커진다. 3명의 집중된 팀원이 5명의 산만한 팀원보다 낫다.
+#### 5-3. 团队规模指南
 
-#### 5-4. CLAUDE.md 하네스 포인터 등록
+| 任务规模 | 推荐成员数 | 每人任务数 |
+|----------|------------|------------|
+| 小型，5 到 10 个任务 | 2 到 3 人 | 3 到 5 个 |
+| 中型，10 到 20 个任务 | 3 到 5 人 | 4 到 6 个 |
+| 大型，20 个以上任务 | 5 到 7 人 | 4 到 5 个 |
 
-하네스 구성 완료 후, 프로젝트의 `CLAUDE.md`에 최소한의 포인터를 등록한다. CLAUDE.md는 새 세션마다 로딩되므로, 하네스 존재와 트리거 규칙만 기록하면 오케스트레이터 스킬이 나머지를 처리한다.
+成员越多协调成本越高。3 个聚焦成员通常比 5 个松散成员更有效。
 
-**CLAUDE.md 템플릿:**
+#### 5-4. 注册运行时指针
+
+完成后，在运行时指针文档中登记最小信息。Claude Code 使用 `CLAUDE.md`，OpenCode 使用 `AGENTS.md`。指针文档会在新会话中加载，因此只记录 harness 存在和触发规则即可，细节由 orchestrator skill 或 command 处理。
 
 ````markdown
-## 하네스: {도메인명}
+## Harness: {领域名}
 
-**목표:** {하네스의 핵심 목표 한 줄}
+**目标:** {harness 的核心目标一句话}
 
-**트리거:** {도메인} 관련 작업 요청 시 `{orchestrator-skill-name}` 스킬을 사용하라. 단순 질문은 직접 응답 가능.
+**触发:** 处理 {领域} 相关任务时使用 `{orchestrator-skill-name}` skill。OpenCode 可使用 `/harness {请求}`。简单问题可以直接回答。
 
-**변경 이력:**
-| 날짜 | 변경 내용 | 대상 | 사유 |
+**变更记录:**
+| 日期 | 变更内容 | 对象 | 原因 |
 |------|----------|------|------|
-| {YYYY-MM-DD} | 초기 구성 | 전체 | - |
+| {YYYY-MM-DD} | 初始配置 | 全部 | - |
 ````
 
-**CLAUDE.md에 넣지 않는 것:** 에이전트 목록, 스킬 목록, 디렉토리 구조, 실행 규칙 상세. 이유: 에이전트/스킬 목록은 오케스트레이터 스킬과 `.claude/agents/`, `.claude/skills/`에서 관리하므로 중복이다. 디렉토리 구조는 파일 시스템에서 직접 확인 가능하다. CLAUDE.md는 **포인터(트리거 규칙) + 변경 이력**만 담는다.
+**不要写入指针文档的内容：** agent 列表、skill 列表、目录结构、完整执行规则。这些由运行时目录和 orchestrator 维护，重复记录会产生 drift。
 
-#### 5-5. 후속 작업 지원
+修改 OpenCode `opencode.json` 时，保留 `$schema: "https://opencode.ai/config.json"`，只使用 schema-valid 字段，例如 `instructions`、`skills.paths`、`command`、`agent`。除非用户要求，不设置 model/provider/permission。修改后提醒用户重启 OpenCode。
 
-오케스트레이터는 초기 실행뿐 아니라 후속 작업도 처리해야 한다. 다음 세 가지를 보장하라:
+#### 5-5. 支持后续任务
 
-**1. 오케스트레이터 description에 후속 키워드 포함:**
-초기 생성 키워드만으로는 후속 요청이 트리거되지 않는다. description에 반드시 포함할 후속 표현:
-- "다시 실행", "재실행", "업데이트", "수정", "보완"
-- "{도메인}의 {부분작업}만 다시"
-- "이전 결과 기반으로", "결과 개선"
+orchestrator 必须支持初次运行后的追加修改。
 
-**2. 오케스트레이터 Phase 1에 컨텍스트 확인 단계 추가:**
-워크플로우 시작 시 기존 산출물 존재 여부를 확인하여 실행 모드를 결정한다:
-- `_workspace/` 존재 + 사용자가 부분 수정 요청 → **부분 재실행** (해당 에이전트만 재호출)
-- `_workspace/` 존재 + 사용자가 새 입력 제공 → **새 실행** (기존 _workspace를 `_workspace_prev/`로 이동)
-- `_workspace/` 미존재 → **초기 실행**
+1. 在 orchestrator description 中加入后续关键词：`重新执行`、`再次运行`、`更新`、`修改`、`补充`、`只重做 {领域} 的 {部分}`、`基于之前结果`、`改进结果`
+2. 在工作流开始处检查既有产物：
+   - `_workspace/` 存在且用户要求局部修改 -> 只重跑对应 agent
+   - `_workspace/` 存在且用户给出新输入 -> 归档旧 `_workspace/` 后新建
+   - `_workspace/` 不存在 -> 初次运行
+3. 在 agent 定义中写明重跑行为：读取之前产物，按用户反馈只修改相关部分
 
-**3. 에이전트 정의에 재호출 지침 포함:**
-각 에이전트 `.md` 파일에 "이전 산출물이 있을 때의 행동"을 명시한다:
-- 이전 결과 파일이 존재하면 읽고 개선점을 반영
-- 사용자 피드백이 주어지면 해당 부분만 수정
+### Phase 6: 验证与测试
 
-> 오케스트레이터 템플릿의 "Phase 0: 컨텍스트 확인" 섹션 참조: `references/orchestrator-template.md`
+详细方法见 `references/skill-testing-guide.md`。
 
-### Phase 6: 검증 및 테스트
+#### 6-1. 结构验证
 
-생성된 하네스를 검증한다. 상세 테스트 방법론은 `references/skill-testing-guide.md` 참조.
+- agents 位于所选运行时的正确目录：`.claude/agents/` 或 `.opencode/agents/`
+- skill frontmatter 包含有效的 `name` 和 `description`
+- agent 之间引用一致
+- Claude Code 路径不生成 `.claude/commands/`
+- OpenCode 路径的 `opencode.json` schema-valid，`AGENTS.md` 指针有效，仅在有需要时生成 `.opencode/commands/`
 
-#### 6-1. 구조 검증
+#### 6-2. 按执行模式验证
 
-- 모든 에이전트 파일이 올바른 위치에 있는지 확인
-- 스킬의 frontmatter(name, description) 검증
-- 에이전트 간 참조 일관성 확인
-- 커맨드가 생성되지 않았는지 확인
+- **Agent Teams**: 通信路径、任务依赖和团队规模合理
+- **Sub-agents**: 输入/输出连接、`run_in_background`、返回值收集逻辑正确
+- **Hybrid**: 每个 Phase 标明执行模式，Phase 边界的数据交接不断裂
+- **OpenCode**: 生成物中没有 Claude-only primitives 或 `## 团队通信协议`，所有 subagent 的输入/输出都连接到 `_workspace/` handoff
 
-#### 6-2. 실행 모드별 검증
+#### 6-3. Skill 运行测试
 
-- **에이전트 팀**: 팀원 간 통신 경로, 작업 의존성, 팀 크기 적정성 확인
-- **서브 에이전트**: 각 에이전트의 입출력 연결, `run_in_background` 설정, 반환값 수집 로직 확인
-- **하이브리드**: 각 Phase의 실행 모드가 오케스트레이터에 명시되었는지, Phase 경계에서 데이터 전달이 끊기지 않는지 확인 (팀 → 서브 전환 시 팀의 산출물이 서브의 입력으로 연결되는지)
+1. 为每个 skill 编写 2 到 3 个真实测试 prompt。OpenCode 中文路径必须包含中文 should-trigger prompt。
+2. 可行时执行 with-skill vs without-skill 对比。
+3. 用定性反馈和定量 assertion 评估结果。
+4. 发现问题后把反馈泛化到 skill 中，重新测试。
+5. 如果测试中反复生成同一辅助脚本，把脚本打包到 `scripts/`。
 
-#### 6-3. 스킬 실행 테스트
+#### 6-4. Trigger 验证
 
-생성된 각 스킬에 대해 실제 실행 테스트를 수행한다:
+为每个 skill 准备：
 
-1. **테스트 프롬프트 작성** — 각 스킬에 대해 2~3개의 현실적인 테스트 프롬프트를 작성한다. 실제 사용자가 입력할 법한 구체적이고 자연스러운 문장으로 작성한다.
+- 8 到 10 个 should-trigger 查询
+- 8 到 10 个 should-NOT-trigger near-miss 查询
 
-2. **With-skill vs Without-skill 비교 실행** — 가능하면 스킬 있는 실행과 없는 실행을 병렬로 수행하여 스킬의 부가가치를 확인한다. 에이전트를 두 개씩 스폰한다:
-   - **With-skill**: 스킬을 읽고 작업 수행
-   - **Without-skill (baseline)**: 같은 프롬프트를 스킬 없이 수행
+near-miss 要测试真实边界，例如 xlsx skill vs 图片转换，而不是无关的“写 Fibonacci 函数”。同时检查与既有 skills 的触发冲突。
 
-3. **결과 평가** — 산출물의 품질을 정성적(사용자 리뷰) + 정량적(assertion 기반) 으로 평가한다. 산출물이 객관적으로 검증 가능한 경우(파일 생성, 데이터 추출 등) assertion을 정의하고, 주관적인 경우(문체, 디자인) 사용자 피드백에 의존한다.
+#### 6-5. Dry Run
 
-4. **반복 개선 루프** — 테스트 결과에서 문제가 발견되면:
-   - 피드백을 **일반화**하여 스킬을 수정한다 (특정 예시에만 맞는 좁은 수정 금지)
-   - 수정 후 재테스트한다
-   - 사용자가 만족하거나 의미 있는 개선이 더 이상 없을 때까지 반복한다
+- 检查 orchestrator Phase 顺序是否合理
+- 检查数据路径是否有 dead link
+- 检查每个 agent 输入是否来自前一 Phase 输出
+- 检查错误场景 fallback 是否可执行
 
-5. **반복 패턴 번들링** — 테스트 실행에서 에이전트들이 공통으로 작성하는 코드(예: 모든 테스트에서 동일한 헬퍼 스크립트를 생성)가 발견되면, 해당 코드를 `scripts/`에 미리 번들링한다.
+#### 6-6. 测试场景
 
-#### 6-4. 트리거 검증
+orchestrator 必须包含 `## 测试场景`，至少写 1 个正常流程和 1 个错误流程。
 
-각 스킬의 description이 올바르게 트리거되는지 검증한다:
+### Phase 7: Harness 演化
 
-1. **Should-trigger 쿼리** (8~10개) — 스킬을 트리거해야 하는 다양한 표현 (공식적/캐주얼, 명시적/암시적)
-2. **Should-NOT-trigger 쿼리** (8~10개) — 키워드가 유사하지만 이 스킬이 아닌 다른 도구/스킬이 적합한 "near-miss" 쿼리
+harness 不是一次性静态产物。它应根据用户反馈持续演化。
 
-**near-miss 작성 핵심:** "피보나치 함수 작성" 같이 명백히 무관한 쿼리는 테스트 가치가 없다. "이 엑셀 파일의 차트를 PNG로 추출해줘" (xlsx 스킬 vs 이미지 변환)처럼 **경계가 모호한 쿼리**가 좋은 테스트 케이스다.
+#### 7-1. 收集运行后反馈
 
-기존 스킬과의 트리거 충돌도 이 단계에서 확인한다.
+每次 harness 运行完成后，给用户反馈机会：
 
-#### 6-5. 드라이런 테스트
+- “结果中有哪些需要改进？”
+- “agent team 或工作流哪里需要调整？”
 
-- 오케스트레이터 스킬의 Phase 순서가 논리적인지 검토
-- 데이터 전달 경로에 빈 구간(dead link)이 없는지 확인
-- 모든 에이전트의 입력이 이전 Phase의 출력과 매칭되는지 확인
-- 에러 시나리오별 폴백 경로가 실행 가능한지 확인
+如果用户没有反馈，继续下一步；不要强迫，但必须提供机会。
 
-#### 6-6. 테스트 시나리오 작성
+#### 7-2. 反馈映射
 
-- 오케스트레이터 스킬에 `## 테스트 시나리오` 섹션 추가
-- 정상 흐름 1개 + 에러 흐름 1개 이상 기술
+| 反馈类型 | 修改对象 | 示例 |
+|----------|----------|------|
+| 结果质量 | 对应 agent 的 skill | “分析太浅” -> 在 skill 中加入深度标准 |
+| Agent 角色 | agent 定义 `.md` | “还需要安全审查” -> 新增 agent |
+| 工作流顺序 | orchestrator skill | “应该先验证” -> 调整 Phase 顺序 |
+| 团队结构 | orchestrator + agents | “这两个可以合并” -> 合并 agents |
+| 触发缺失 | skill description | “这个说法不会触发” -> 扩展 description |
 
-### Phase 7: 하네스 진화
+#### 7-3. 变更记录
 
-하네스는 한 번 만들고 끝나는 정적 산출물이 아니다. 사용자 피드백에 따라 계속 진화하는 시스템이다.
-
-#### 7-1. 실행 후 피드백 수집
-
-매 하네스 실행 완료 후, 사용자에게 피드백을 요청한다:
-- "결과에서 개선할 부분이 있나요?"
-- "에이전트 팀 구성이나 워크플로우에 바꾸고 싶은 점이 있나요?"
-
-피드백이 없으면 넘어간다. 강요하지 않되, 반드시 기회를 제공한다.
-
-#### 7-2. 피드백 반영 경로
-
-피드백 유형에 따라 수정 대상이 다르다:
-
-| 피드백 유형 | 수정 대상 | 예시 |
-|-----------|----------|------|
-| 결과물 품질 | 해당 에이전트의 스킬 | "분석이 너무 피상적" → 스킬에 깊이 기준 추가 |
-| 에이전트 역할 | 에이전트 정의 `.md` | "보안 검토도 필요" → 새 에이전트 추가 |
-| 워크플로우 순서 | 오케스트레이터 스킬 | "검증을 먼저 해야" → Phase 순서 변경 |
-| 팀 구성 | 오케스트레이터 + 에이전트 | "이 둘은 합쳐도 될 듯" → 에이전트 병합 |
-| 트리거 누락 | 스킬 description | "이 표현으로 하면 작동 안 함" → description 확장 |
-
-#### 7-3. 변경 이력
-
-모든 변경은 CLAUDE.md의 **변경 이력** 테이블에 기록한다 (Phase 5-4 템플릿의 "변경 이력" 섹션과 동일 테이블):
+所有变更都记录在运行时指针文档的 **变更记录** 表中：Claude Code 使用 `CLAUDE.md`，OpenCode 使用 `AGENTS.md`。
 
 ```markdown
-**변경 이력:**
-| 날짜 | 변경 내용 | 대상 | 사유 |
+**变更记录:**
+| 日期 | 变更内容 | 对象 | 原因 |
 |------|----------|------|------|
-| 2026-04-05 | 초기 구성 | 전체 | - |
-| 2026-04-07 | QA 에이전트 추가 | agents/qa.md | 산출물 품질 검증 부족 피드백 |
-| 2026-04-10 | 톤 가이드 추가 | skills/content-creator | "너무 딱딱하다" 피드백 |
+| 2026-04-05 | 初始配置 | 全部 | - |
+| 2026-04-07 | 新增 QA agent | agents/qa.md | 结果质量验证不足 |
+| 2026-04-10 | 增加语气指南 | skills/content-creator | 用户反馈“太生硬” |
 ```
 
-이 이력을 통해 하네스가 어떤 방향으로 진화했는지 추적하고, 퇴행(regression)을 방지한다.
+#### 7-4. 演化触发
 
-#### 7-4. 진화 트리거
+除了用户明确要求“修改 harness”，也在以下场景主动建议演化：
 
-사용자가 명시적으로 "하네스 수정해줘"라고 할 때만이 아니라, 다음 상황에서도 진화를 제안한다:
-- 같은 유형의 피드백이 2회 이상 반복될 때
-- 에이전트가 반복적으로 실패하는 패턴이 발견될 때
-- 사용자가 오케스트레이터를 우회하여 수동으로 작업하는 것이 관찰될 때
+- 同类反馈重复出现 2 次以上
+- agent 反复出现同类失败
+- 观察到用户频繁绕过 orchestrator 手动执行流程
 
-#### 7-5. 운영/유지보수 워크플로우
+#### 7-5. 运维工作流
 
-기존 하네스의 점검·수정·동기화를 체계적으로 수행한다. Phase 0에서 "운영/유지보수" 분기로 진입했을 때 이 워크플로우를 따른다.
+用于既有 harness 的检查、修复和同步。
 
-**Step 1: 현황 감사**
-- `.claude/agents/` 파일 목록과 오케스트레이터 스킬의 에이전트 구성 비교 → 불일치 목록 생성
-- `.claude/skills/` 디렉토리 목록과 오케스트레이터 스킬의 스킬 구성 비교 → 불일치 목록 생성
-- 감사 결과를 사용자에게 보고한다
+1. **现状审计**：比较所选运行时的 agents/skills 目录与 orchestrator 配置，列出不一致项并向用户报告
+2. **渐进修改**：按用户请求添加、修改或删除 agents/skills；一次只改一类问题，每次改后同步
+3. **更新指针变更记录**：记录日期、变更内容、对象和原因
+4. **验证变更**：按 Phase 6-1 检查结构；影响触发时执行 Phase 6-4；大改动执行 Phase 6-3 和 6-5；最后确认指针文档与文件一致
 
-**Step 2: 점진적 추가/수정**
-- 사용자 요청에 따라 에이전트 추가/수정/삭제, 스킬 추가/수정/삭제를 수행한다
-- 변경은 한 번에 하나씩, 각 변경 후 즉시 Step 3(동기화)을 실행한다
+## 产物检查清单
 
-**Step 3: CLAUDE.md 변경 이력 갱신**
-- 변경 이력 테이블에 날짜, 변경 내용, 대상, 사유를 기록한다
+- [ ] 已确认目标运行时：Claude Code / OpenCode
+- [ ] Claude Code: 已生成 `项目/.claude/agents/` agent 定义文件，即使用内置类型也必须有文件
+- [ ] Claude Code: 已生成 `项目/.claude/skills/` skills
+- [ ] OpenCode: 已生成 `项目/.opencode/agents/` agent 文件，包含 `mode: subagent` 或 `mode: primary`
+- [ ] OpenCode: 已生成 `项目/.opencode/skills/` skills
+- [ ] OpenCode: 已登记 `AGENTS.md` 指针，并确认 `opencode.json` schema-valid
+- [ ] 已生成 orchestrator skill 或 primary agent，包含数据流、错误处理、测试场景
+- [ ] 已标明执行模式
+- [ ] Claude Code Agent 调用显式使用 `model: "opus"`
+- [ ] OpenCode 产物不包含 Claude-only primitives 或章节：`TeamCreate`、`SendMessage`、`TaskCreate`、`TaskUpdate`、`TeamDelete`、`## 团队通信协议`
+- [ ] OpenCode 包含支持中文请求的 description、prompt 和测试 prompt
+- [ ] 新建 agent 前完成既有 agent 重复检查
+- [ ] 新建 skill 前完成既有 skill 重复检查
+- [ ] 没有生成 `.claude/commands/`
+- [ ] 与既有 agents/skills 无冲突
+- [ ] skill description 足够主动，并包含后续任务关键词
+- [ ] SKILL.md 小于 500 行；超过时拆分到 references/
+- [ ] 已用 2 到 3 个测试 prompt 做执行验证
+- [ ] 已完成 trigger 验证
+- [ ] 已在 `CLAUDE.md` 或 `AGENTS.md` 登记 harness 指针和变更记录
+- [ ] orchestrator 开头包含上下文检查，能区分初次、后续和局部重跑
 
-**Step 4: 변경 검증**
-- 수정된 에이전트/스킬의 구조 검증 (Phase 6-1 기준)
-- 수정 범위가 트리거에 영향을 주면 트리거 검증 (Phase 6-4 기준)
-- 대규모 변경(아키텍처 변경, 에이전트 3개 이상 추가/삭제) 시 Phase 6-3(실행 테스트), 6-5(드라이런)까지 수행
-- CLAUDE.md와 실제 파일의 일치 여부 최종 확인
+## 参考
 
-## 산출물 체크리스트
-
-생성 완료 후 확인:
-
-- [ ] `프로젝트/.claude/agents/` — **에이전트 정의 파일 필수 생성** (빌트인 타입이라도 파일 생성 필수)
-- [ ] `프로젝트/.claude/skills/` — 스킬 파일들 (SKILL.md + references/)
-- [ ] 오케스트레이터 스킬 1개 (데이터 흐름 + 에러 핸들링 + 테스트 시나리오 포함)
-- [ ] 실행 모드 명시 (에이전트 팀 / 서브 에이전트 / 하이브리드 중 선택, 하이브리드면 Phase별 모드 기재)
-- [ ] 모든 Agent 호출에 `model: "opus"` 파라미터 명시
-- [ ] 신규 에이전트 생성 전 기존 에이전트 중복 검토 완료 (Phase 3-0)
-- [ ] 신규 스킬 생성 전 기존 스킬 중복 검토 완료 (Phase 4-0)
-- [ ] `.claude/commands/` — 아무것도 생성하지 않음
-- [ ] 기존 에이전트/스킬과 충돌 없음
-- [ ] 스킬 description이 적극적("pushy")으로 작성됨 — **후속 작업 키워드 포함**
-- [ ] SKILL.md 본문이 500줄 이내, 초과 시 references/ 분리
-- [ ] 테스트 프롬프트 2~3개로 실행 검증 완료
-- [ ] 트리거 검증 (should-trigger + should-NOT-trigger) 완료
-- [ ] **CLAUDE.md에 하네스 포인터 등록** (트리거 규칙 + 변경 이력)
-- [ ] **CLAUDE.md 변경 이력에 에이전트/스킬 추가/삭제/수정 기록**
-- [ ] **오케스트레이터 Phase 1에 컨텍스트 확인 단계** (초기/후속/부분 재실행 판별)
-
-## 참고
-
-- 하네스 패턴: `references/agent-design-patterns.md`
-- 기존 하네스 예시 (실제 파일 전문 포함): `references/team-examples.md`
-- 오케스트레이터 템플릿: `references/orchestrator-template.md`
-- **스킬 작성 가이드**: `references/skill-writing-guide.md` — 작성 패턴, 예시, 데이터 스키마 표준
-- **스킬 테스트 가이드**: `references/skill-testing-guide.md` — 테스트/평가/반복 개선 방법론
-- **QA 에이전트 가이드**: `references/qa-agent-guide.md` — 빌드 하네스에 QA 에이전트를 포함할 때 참조. 통합 정합성 검증 방법론, 경계면 버그 패턴, QA 에이전트 정의 템플릿 포함. 실제 프로젝트에서 발견된 7개 버그 사례 기반.
+- Harness 模式: `references/agent-design-patterns.md`
+- 运行时映射: `references/runtime-adapters.md`
+- 既有 harness 示例: `references/team-examples.md`
+- Orchestrator 模板: `references/orchestrator-template.md`
+- Skill 写作指南: `references/skill-writing-guide.md`
+- Skill 测试指南: `references/skill-testing-guide.md`
+- QA agent 指南: `references/qa-agent-guide.md`

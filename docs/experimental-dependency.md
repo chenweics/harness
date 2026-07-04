@@ -1,8 +1,8 @@
 # Experimental Flag Dependency
 
-> **Status:** Active · **Owner:** revfactory · **Last updated:** 2026-04-18 · **SLA:** See [Monitoring Commitment](#monitoring-commitment)
+> **Status:** Active · **Owner:** revfactory · **Last updated:** 2026-07-04 · **SLA:** See [Monitoring Commitment](#monitoring-commitment)
 
-This document explains why `harness` requires `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`, the three plausible futures of that flag, and what this repository will do in each case — with time-boxed commitments so enterprise adopters can plan against it.
+This document explains why the Claude Code Agent Teams path requires `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`, the three plausible futures of that flag, and what this repository will do in each case — with time-boxed commitments so enterprise adopters can plan against it. The OpenCode path does not require this flag.
 
 ---
 
@@ -10,7 +10,7 @@ This document explains why `harness` requires `CLAUDE_CODE_EXPERIMENTAL_AGENT_TE
 
 ### Why the flag is required
 
-`harness` is a meta-skill factory built on top of Claude Code's **Agent Teams API**. Three Claude Code primitives are invoked internally whenever a user runs `claude "build a harness for <domain>"`:
+`harness` was originally built on top of Claude Code's **Agent Teams API**. Three Claude Code primitives are invoked internally whenever a user runs the Claude Code path (`claude "build a harness for <domain>"`):
 
 | Primitive | Purpose | Flag gated? |
 |-----------|---------|-------------|
@@ -27,6 +27,12 @@ export CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1
 
 Without this variable set in the shell that launches `claude`, harness's generated teams fall back to single-agent execution, which silently breaks the Pipeline / Fan-out-in / Supervisor / Hierarchical Delegation patterns.
 
+### OpenCode path
+
+OpenCode support uses `opencode.json`, `AGENTS.md`, `.opencode/agents/`, `.opencode/skills/`, and `_workspace/` file handoffs. It does not use Claude Code's `TeamCreate`, `SendMessage`, or `TaskCreate`, so it does not require `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`.
+
+OpenCode users should restart OpenCode after changing `opencode.json`, `AGENTS.md`, `.opencode/agents/`, `.opencode/skills/`, or `.opencode/commands/`, because config-time files are loaded at startup.
+
 ### Anthropic references (required reading before filing issues)
 
 The design rationale and roadmap for this flag live in three Anthropic Engineering posts. Adopters evaluating harness should read at least the first:
@@ -40,8 +46,8 @@ The design rationale and roadmap for this flag live in three Anthropic Engineeri
 ## Dependency Graph
 
 ```
-harness (v1.2.0)
-  └── Agent Teams API (Claude Code)
+    harness
+  ├── Agent Teams API (Claude Code)
         ├── TeamCreate            ← EXPERIMENTAL_AGENT_TEAMS=1
         ├── SendMessage           ← EXPERIMENTAL_AGENT_TEAMS=1
         ├── TaskCreate            ← EXPERIMENTAL_AGENT_TEAMS=1
@@ -50,9 +56,13 @@ harness (v1.2.0)
                     ├── Scenario A: Flag removed (GA promotion)
                     ├── Scenario B: Managed Agents GA (parallel path)
                     └── Scenario C: Breaking signature change
+  └── OpenCode project runtime
+        ├── opencode.json / AGENTS.md
+        ├── .opencode/agents / .opencode/skills
+        └── _workspace/ file handoffs
 ```
 
-**Read this graph top-down:** harness depends on Agent Teams API, which depends on a single Experimental flag, which depends on Anthropic's own roadmap. If any upstream node changes, this repository is on the hook to adapt within the SLA below.
+**Read this graph top-down:** the Claude Code path depends on Agent Teams API, which depends on a single Experimental flag, which depends on Anthropic's own roadmap. The OpenCode path is separate and should keep working when the Claude Code flag changes.
 
 ---
 
@@ -62,7 +72,7 @@ Each scenario lists the **detection trigger** (how we will know it happened), th
 
 ### Scenario A — Flag removed (Agent Teams promoted to GA)
 
-**Trigger detection:** Anthropic Claude Code Changelog publishes "Agent Teams is now GA" **or** `claude-code` binary no longer requires `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` (detected by nightly CI in [P-13](#).
+**Trigger detection:** Anthropic Claude Code Changelog publishes "Agent Teams is now GA" **or** `claude-code` binary no longer requires `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` (detected by nightly CI in [P-13](#)).
 
 **Probability (subjective):** High — this is the path the three blog posts above telegraph.
 
@@ -70,7 +80,7 @@ Each scenario lists the **detection trigger** (how we will know it happened), th
 |------------|--------|----------|
 | **T+24h** | Open branch `feat/drop-experimental-flag`. Remove `export` line from every README / docs / Quickstart. Add `claude-code >= X.Y.Z` lower bound in `plugin.json`. | Branch + PR (draft) |
 | **T+48h** | Publish `docs/migrating-from-experimental.md`. Update `docs/experimental-dependency.md` (this file) headline to "no flag required as of vX.Y". Pin GitHub issue: "Action required: drop the export line". | Migration guide + pinned issue |
-| **T+72h** | Ship **v1.3.0** release with: (a) CHANGELOG entry, (b) `gh release create` with migration note, (c) HN follow-up: "We dropped the experimental flag". | `v1.3.0` git tag + GH Release |
+| **T+72h** | Ship the next minor release with: (a) CHANGELOG entry, (b) `gh release create` with migration note, (c) HN follow-up: "We dropped the experimental flag". | Next minor git tag + GH Release |
 
 **Adopter impact:** Positive. Enterprise approval friction drops — one checkbox ("no experimental flags") becomes satisfiable. No breaking change to harness user code.
 
@@ -133,7 +143,7 @@ We commit to the following **observable SLA**. Missing it is grounds for filing 
 ### Q1. We're in a regulated industry (finance, healthcare, public sector) and can't enable `EXPERIMENTAL` flags in production. How do we adopt harness?
 
 **Cause:** Many compliance frameworks (SOC 2 Type II, ISO 27001, K-ISMS) disallow unstable / preview features in production.
-**Action:** Use harness **design-time only**: run it in a sandbox workstation to scaffold `.claude/agents/` and `.claude/skills/` files, then commit the generated artifacts into your production repo. Production Claude Code never needs the flag — only the flag-gated `TeamCreate` runtime does. The generated single-agent skills are GA-path compatible.
+**Action:** Either use harness **design-time only** on Claude Code, or use the OpenCode path, which does not require this Claude Code experimental flag. OpenCode-generated artifacts are plain Markdown/config files under `.opencode/`, `AGENTS.md`, and `_workspace/`.
 
 ### Q2. If Agent Teams goes GA (Scenario A), will my existing harness-generated code break?
 

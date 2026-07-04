@@ -3,9 +3,9 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-1.2.0-brightgreen.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Version-1.3.0-brightgreen.svg" alt="Version">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="License"></a>
-  <img src="https://img.shields.io/badge/Claude_Code-Plugin-purple.svg" alt="Claude Code Plugin">
+  <img src="https://img.shields.io/badge/Claude_Code_%2B_OpenCode-Harness-purple.svg" alt="Claude Code and OpenCode Harness">
   <img src="https://img.shields.io/badge/Patterns-6_Architectures-orange.svg" alt="6 Architecture Patterns">
   <img src="https://img.shields.io/badge/Mode-Agent_Teams-green.svg" alt="Agent Teams">
   <a href="https://github.com/revfactory/harness/stargazers"><img src="https://img.shields.io/github/stars/revfactory/harness?style=social" alt="GitHub Stars"></a>
@@ -14,26 +14,26 @@
 <p align="center">
   <a href="#category--where-harness-sits"><img src="https://img.shields.io/badge/Layer-L3%20Meta--Factory-orange" alt="Layer"></a>
   <a href="#category--where-harness-sits"><img src="https://img.shields.io/badge/Sub--layer-Team--Architecture%20Factory-teal" alt="Sub-layer"></a>
-  <a href="#"><img src="https://img.shields.io/badge/README-EN%20%7C%20KO%20%7C%20JA-lightgrey" alt="i18n"></a>
+  <a href="#"><img src="https://img.shields.io/badge/README-EN%20%7C%20ZH%20%7C%20JA-lightgrey" alt="i18n"></a>
 </p>
 
-# Harness — The Team-Architecture Factory for Claude Code
+# Harness — The Team-Architecture Factory for Claude Code and OpenCode
 
-**English** | [한국어](README_KO.md) | [日本語](README_JA.md)
+**English** | [中文](README_KO.md) | [日本語](README_JA.md)
 
-> **Harness is a team-architecture factory for Claude Code.** Say **"build a harness for this project"** (English) or **"하네스 구성해줘"** (한국어) or **"ハーネスを構成して"** (日本語), and the plugin turns your domain description into an agent team and the skills they use — picked from six pre-defined team-architecture patterns.
+> **Harness is a team-architecture factory for Claude Code and OpenCode.** Say **"build a harness for this project"** (English), **"配置 harness"** (中文), or **"ハーネスを構成して"** (日本語), and the skill turns your domain description into an agent team and the skills they use — picked from six pre-defined team-architecture patterns.
 
 ## Overview
 
-Harness leverages Claude Code's agent team system to decompose complex tasks into coordinated teams of specialized agents. Say "build a harness for this project" and it automatically generates agent definitions (`.claude/agents/`) and skills (`.claude/skills/`) tailored to your domain.
+Harness decomposes complex tasks into coordinated teams of specialized agents. In Claude Code it generates `.claude/agents/`, `.claude/skills/`, and a `CLAUDE.md` pointer. In OpenCode it generates `.opencode/agents/`, `.opencode/skills/`, `AGENTS.md`, and optional `.opencode/commands/` entries. The OpenCode path supports Chinese prompts and Chinese user-facing agent/skill content while keeping machine identifiers ASCII-safe.
 
 ## Category — Where Harness Sits
 
-Harness lives at the **L3 Meta-Factory** layer of the Claude Code ecosystem — the layer that generates other harnesses rather than being one. Inside L3, we pick a specific sub-layer: **Team-Architecture Factory**.
+Harness lives at the **L3 Meta-Factory** layer of the coding-agent ecosystem — the layer that generates other harnesses rather than being one. Inside L3, we pick a specific sub-layer: **Team-Architecture Factory**.
 
 | Layer | What it does | Neighbors we coexist with |
 |-------|--------------|---------------------------|
-| **L3 — Meta-Factory / Team-Architecture Factory** (us) | Domain sentence → agent team + skills, via 6 pre-defined team patterns | — |
+| **L3 — Meta-Factory / Team-Architecture Factory** (us) | Domain sentence → agent team + skills, via 6 pre-defined team patterns | Claude Code + OpenCode |
 | L3 — Meta-Factory / Runtime-Configuration Factory | Deterministic, repeatable runtime configurations | [coleam00/Archon](https://github.com/coleam00/Archon) |
 | L3 — Meta-Factory / Codex Runtime Port | Same concept, Codex runtime | [SaehwanPark/meta-harness](https://github.com/SaehwanPark/meta-harness) |
 | L2 — Cross-Harness Workflow | Standardize skills/rules/hooks across multiple harnesses | [affaan-m/ECC](https://github.com/affaan-m/everything-claude-code) |
@@ -66,9 +66,9 @@ Phase 1: Domain Analysis
     ↓
 Phase 2: Team Architecture Design (Agent Teams vs Subagents)
     ↓
-Phase 3: Agent Definition Generation (.claude/agents/)
+Phase 3: Agent Definition Generation (.claude/agents/ or .opencode/agents/)
     ↓
-Phase 4: Skill Generation (.claude/skills/)
+Phase 4: Skill Generation (.claude/skills/ or .opencode/skills/)
     ↓
 Phase 5: Integration & Orchestration
     ↓
@@ -77,29 +77,51 @@ Phase 6: Validation & Testing
 
 ## Installation
 
-### Via Marketplace
+### Claude Code Marketplace
+
+Enter these commands inside Claude Code's interactive command input:
 
 #### Add the marketplace
-```shell
+```text
 /plugin marketplace add revfactory/harness
 ```
 
 #### Install the plugin
-```shell
+```text
 /plugin install harness@harness-marketplace
 ```
 
-### Direct Installation as Global Skill
+### Claude Code Global Skill
 
 ```shell
 # Copy the skills directory to ~/.claude/skills/harness/
 cp -r skills/harness ~/.claude/skills/harness
 ```
 
+### OpenCode Project Installation
+
+Clone or copy this repository, then run OpenCode from the repository root. The included `opencode.json` loads `AGENTS.md` and discovers `skills/harness/SKILL.md`.
+
+The `.claude-plugin/` directory is only for Claude Code marketplace/plugin packaging; it is not an OpenCode runtime signal.
+
+```shell
+opencode
+/harness 为这个项目配置一个代码审查团队
+```
+
+### OpenCode User Directory Installation
+
+To make Harness available across projects, install `skills/harness/` into `~/.config/opencode/skills/harness/`. See [docs/opencode-user-install.md](docs/opencode-user-install.md).
+
 ## Plugin Structure
 
 ```
 harness/
+├── opencode.json                    # OpenCode project config
+├── AGENTS.md                        # OpenCode instruction pointer
+├── .opencode/
+│   └── commands/
+│       └── harness.md               # /harness command for OpenCode
 ├── .claude-plugin/
 │   └── plugin.json                 # Plugin manifest
 ├── skills/
@@ -107,7 +129,8 @@ harness/
 │       ├── SKILL.md                # Main skill definition (6-Phase workflow)
 │       └── references/
 │           ├── agent-design-patterns.md   # 6 architectural patterns
-│           ├── orchestrator-template.md   # Team/subagent orchestrator templates
+│           ├── runtime-adapters.md        # Claude Code ↔ OpenCode mapping
+│           ├── orchestrator-template.md   # Team/subagent/OpenCode orchestrator templates
 │           ├── team-examples.md           # 5 real-world team configurations
 │           ├── skill-writing-guide.md     # Skill authoring guide
 │           ├── skill-testing-guide.md     # Testing & evaluation methodology
@@ -117,20 +140,23 @@ harness/
 
 ## Usage
 
-Trigger in Claude Code with prompts like:
+Trigger in Claude Code or OpenCode with prompts like:
 
 ```
 Build a harness for this project
 Design an agent team for this domain
 Set up a harness
+配置 harness，生成 OpenCode agents 和 skills
+为这个项目设计一个中文代码审查智能体团队
 ```
 
 ### Execution Modes
 
 | Mode | Description | Recommended For |
 |------|-------------|-----------------|
-| **Agent Teams** (default) | TeamCreate + SendMessage + TaskCreate | 2+ agents requiring collaboration |
-| **Subagents** | Direct Agent tool invocation | One-off tasks, no inter-agent communication needed |
+| **Claude Code Agent Teams** | TeamCreate + SendMessage + TaskCreate | Claude Code projects with 2+ collaborating agents |
+| **Claude Code Subagents** | Direct Agent tool invocation | One-off Claude Code tasks, no inter-agent communication needed |
+| **OpenCode Orchestrator + Subagents** | Primary orchestrator + `.opencode/agents/` + `_workspace/` file handoffs | OpenCode projects, including Chinese-first workflows |
 
 <p align="center">
   <img src="harness_team.png" alt="Harness Agent Team" width="500">
@@ -164,11 +190,15 @@ your-project/
 │       └── build/
 │           ├── SKILL.md
 │           └── references/
+└── .opencode/        # OpenCode target output when OpenCode runtime is selected
+    ├── agents/
+    ├── commands/
+    └── skills/
 ```
 
 ## Use Cases — Try These Prompts
 
-Copy any prompt below into Claude Code after installing Harness:
+Copy any prompt below into Claude Code or OpenCode after installing Harness:
 
 **Deep Research**
 ```
@@ -233,7 +263,7 @@ Harness is not alone in the Claude Code / agent-framework ecosystem. The followi
 | Repo | Their position | Relationship to Harness |
 |------|----------------|-------------------------|
 | [coleam00/Archon](https://github.com/coleam00/Archon) | "harness builder" — deterministic, repeatable runtime configurations | **Same L3, neighbor sub-layer.** Archon is a Runtime-Configuration Factory, Harness is a Team-Architecture Factory. Pick Archon for runtime determinism, Harness for team architecture, or combine them. |
-| [SaehwanPark/meta-harness](https://github.com/SaehwanPark/meta-harness) | Codex port of the same concept | **Same L3, different runtime.** Use Harness on Claude Code, meta-harness on Codex. |
+| [SaehwanPark/meta-harness](https://github.com/SaehwanPark/meta-harness) | Codex port of the same concept | **Same L3, different runtime.** Use Harness on Claude Code/OpenCode, meta-harness on Codex. |
 | [affaan-m/ECC](https://github.com/affaan-m/everything-claude-code) | "Agent harness performance & workflow layer" (sits on top of existing harnesses) | **Different layer.** ECC is a standardization layer across harnesses; Harness is a factory that generates harnesses. Serial combination possible. |
 | [wshobson/agents](https://github.com/wshobson/agents) | Subagent / skill catalog (182 agents, 149 skills) | **Factory ↔ parts supply.** wshobson is a catalog to shop from; Harness designs the team. Absorb wshobson entries as parts inside a Harness-generated team. |
 | [LangGraph](https://langchain-ai.github.io/langgraph/) | State-graph orchestration, LLM-agnostic | **Different track.** LangGraph is for long-running, state-recoverable orchestration; Harness is for fast Claude-Code-native team design. |
@@ -242,7 +272,7 @@ Harness is not alone in the Claude Code / agent-framework ecosystem. The followi
 
 ### Harness 100
 
-**[revfactory/harness-100](https://github.com/revfactory/harness-100)** — 100 production-ready agent team harnesses across 10 domains, available in both English and Korean (200 packages total). Each harness ships with 4-5 specialist agents, an orchestrator skill, and domain-specific skills — all generated by this plugin. 1,808 markdown files covering content creation, software development, data/AI, business strategy, education, legal, health, and more.
+**[revfactory/harness-100](https://github.com/revfactory/harness-100)** — 100 production-ready agent team harnesses across 10 domains, available as multilingual packages. Each harness ships with 4-5 specialist agents, an orchestrator skill, and domain-specific skills — all generated by this plugin. 1,808 markdown files covering content creation, software development, data/AI, business strategy, education, legal, health, and more.
 
 ### Research: A/B Testing Harness Effectiveness
 
@@ -262,7 +292,8 @@ Key finding: effectiveness scales with task complexity — the harder the task, 
 
 ## Requirements
 
-- [Agent Teams enabled](https://code.claude.com/docs/en/agent-teams): `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`
+- Claude Code Agent Teams path: [Agent Teams enabled](https://code.claude.com/docs/en/agent-teams): `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`
+- OpenCode path: OpenCode with project config support. No Claude Code experimental flag is required.
 
 ## FAQ
 
@@ -288,9 +319,9 @@ Key finding: effectiveness scales with task complexity — the harder the task, 
 </details>
 
 <details>
-<summary><b>Q3. Isn't "Claude Code only" too narrow? What about Gemini/Codex?</b></summary>
+<summary><b>Q3. Is Harness Claude Code only? What about OpenCode/Gemini/Codex?</b></summary>
 
-**A.** Currently the official runtime is Claude Code only. A Codex port of the same concept — [SaehwanPark/meta-harness](https://github.com/SaehwanPark/meta-harness) — is already public, so Codex teams can start there. Harness chose "Claude-Code-native, deep" over "multi-runtime, shallow"; cross-runtime collaboration with sibling repos (meta-harness, harness-init, OpenRig) is on the roadmap.
+**A.** Harness now supports Claude Code and OpenCode. Claude Code remains the original plugin runtime and the source of the published A/B measurement. OpenCode support uses `opencode.json`, `AGENTS.md`, `.opencode/agents/`, `.opencode/skills/`, and file-based orchestration through `_workspace/`; it does not claim Claude Code Agent Teams primitives exist in OpenCode. A Codex port of the same concept — [SaehwanPark/meta-harness](https://github.com/SaehwanPark/meta-harness) — is already public.
 
 **Evidence:**
 - Codex port: [github.com/SaehwanPark/meta-harness](https://github.com/SaehwanPark/meta-harness)

@@ -1,7 +1,7 @@
 {
   "name": "harness",
-  "description": "The team-architecture factory for Claude Code — a meta-skill that turns a domain description into an agent team and the skills they use, with six pre-defined team-architecture patterns (Pipeline, Fan-out/Fan-in, Expert Pool, Producer-Reviewer, Supervisor, Hierarchical Delegation). Claude Code용 팀 아키텍처 팩토리: 도메인 한 문장을 에이전트 팀과 스킬 세트로 변환하는 메타 스킬.",
-  "version": "1.2.0",
+  "description": "The team-architecture factory for Claude Code and OpenCode — a meta-skill that turns a domain description into an agent team and the skills they use, with six pre-defined team-architecture patterns (Pipeline, Fan-out/Fan-in, Expert Pool, Producer-Reviewer, Supervisor, Hierarchical Delegation). 可作为 Claude Code plugin 安装，也支持生成 OpenCode 的 .opencode/agents、.opencode/skills 和 AGENTS.md 产物。",
+  "version": "1.3.0",
   "author": {
     "name": "robin",
     "url": "https://github.com/revfactory"
@@ -19,6 +19,8 @@
     "orchestration",
     "claude-code",
     "claude-code-plugin",
+    "opencode",
+    "opencode-skills",
     "agent-scaffolding",
     "multi-agent",
     "pipeline",

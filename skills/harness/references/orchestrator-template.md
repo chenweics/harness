@@ -1,292 +1,365 @@
-# 오케스트레이터 스킬 템플릿
+# Orchestrator Skill 模板
 
-오케스트레이터는 팀 전체를 조율하는 상위 스킬이다. 실행 모드별로 3가지 템플릿을 제공한다:
+orchestrator 是协调整个团队的顶层 skill 或 primary agent。先判断目标运行时，再选择模板。本文件按执行模式提供 4 类模板：
 
-- **템플릿 A: 에이전트 팀 모드 (기본)** — 2명 이상 협업 시 최우선 선택
-- **템플릿 B: 서브 에이전트 모드 (대안)** — 팀 통신이 불필요한 경우
-- **템플릿 C: 하이브리드 모드** — Phase마다 모드를 섞어 구성
+- **模板 D：OpenCode 模式**，目标运行时是 OpenCode 时优先使用，基于 `.opencode/agents`、`.opencode/skills` 和 `_workspace/` 文件交接。
+- **模板 A：Claude Code Agent Teams 模式**，目标运行时是 Claude Code 且 2 个以上 agents 需要协作时优先考虑。
+- **模板 B：Claude Code Sub-agent 模式**，目标运行时是 Claude Code 且不需要团队通信时使用。
+- **模板 C：Hybrid 模式**，目标运行时是 Claude Code 且不同 Phase 需要不同执行模式时使用。
 
 ---
 
-## 템플릿 A: 에이전트 팀 모드 (기본 · 최우선 선택)
+## 模板 A：Claude Code Agent Teams 模式
 
-2명 이상의 에이전트가 협업할 때 **가장 먼저 검토하는 기본 모드**. `TeamCreate`로 팀을 구성하고, 공유 작업 목록과 `SendMessage`로 조율한다.
+当目标运行时是 Claude Code 且 2 个以上 agents 需要协作时，这是 Claude Code 的优先模式。用 `TeamCreate` 创建 team，并通过共享任务列表和 `SendMessage` 协调。OpenCode 不使用本模板，改用模板 D。
 
 ```markdown
 ---
 name: {domain}-orchestrator
-description: "{도메인} 에이전트 팀을 조율하는 오케스트레이터. {초기 실행 키워드}. 후속 작업: {도메인} 결과 수정, 부분 재실행, 업데이트, 보완, 다시 실행, 이전 결과 개선 요청 시에도 반드시 이 스킬을 사용."
+description: "协调 {domain} agent team 的 orchestrator。{初始触发关键词}。后续任务：修改 {domain} 结果、局部重跑、更新、补充、重新执行、基于之前结果改进时也必须使用此 skill。"
 ---
 
 # {Domain} Orchestrator
 
-{도메인}의 에이전트 팀을 조율하여 {최종 산출물}을 생성하는 통합 스킬.
+协调 {domain} 的 agent team，生成 {最终产物}。
 
-## 실행 모드: 에이전트 팀
+## 执行模式：Claude Code Agent Teams
 
-## 에이전트 구성
+## Agent 配置
 
-| 팀원 | 에이전트 타입 | 역할 | 스킬 | 출력 |
-|------|-------------|------|------|------|
-| {teammate-1} | {커스텀 또는 빌트인} | {역할} | {skill} | {output-file} |
-| {teammate-2} | {커스텀 또는 빌트인} | {역할} | {skill} | {output-file} |
+| 成员 | Agent 类型 | 角色 | Skill | 输出 |
+|------|------------|------|-------|------|
+| {teammate-1} | {custom 或 built-in} | {角色} | {skill} | {output-file} |
+| {teammate-2} | {custom 或 built-in} | {角色} | {skill} | {output-file} |
 | ... | | | | |
 
-## 워크플로우
+## 工作流
 
-### Phase 0: 컨텍스트 확인 (후속 작업 지원)
+### Phase 0: 上下文检查，支持后续任务
 
-기존 산출물 존재 여부를 확인하여 실행 모드를 결정한다:
+检查既有产物是否存在，并决定执行模式。
 
-1. `_workspace/` 디렉토리 존재 여부 확인
-2. 실행 모드 결정:
-   - **`_workspace/` 미존재** → 초기 실행. Phase 1로 진행
-   - **`_workspace/` 존재 + 사용자가 부분 수정 요청** → 부분 재실행. 해당 에이전트만 재호출하고, 기존 산출물 중 수정 대상만 덮어쓴다
-   - **`_workspace/` 존재 + 새 입력 제공** → 새 실행. 기존 `_workspace/`를 `_workspace_{YYYYMMDD_HHMMSS}/`로 이동한 뒤 Phase 1 진행
-3. 부분 재실행 시: 이전 산출물 경로를 에이전트 프롬프트에 포함하여, 에이전트가 기존 결과를 읽고 피드백을 반영하도록 지시
+1. 检查 `_workspace/` 是否存在。
+2. 决定执行模式：
+   - **`_workspace/` 不存在** -> 初次执行，进入 Phase 1。
+   - **`_workspace/` 存在 + 用户要求局部修改** -> 局部重跑。只重新调用相关 agent，只覆盖被修改的产物。
+   - **`_workspace/` 存在 + 用户提供新输入** -> 新执行。先把旧 `_workspace/` 移到 `_workspace_{YYYYMMDD_HHMMSS}/`，再进入 Phase 1。
+3. 局部重跑时，把旧产物路径写入 agent prompt，让 agent 读取旧结果并应用反馈。
 
-### Phase 1: 준비
-1. 사용자 입력 분석 — {무엇을 파악하는지}
-2. 작업 디렉토리에 `_workspace/` 생성
-   - **초기 실행**: 새 `_workspace/` 생성
-   - **새 실행**: 기존 `_workspace/`를 `_workspace_{YYYYMMDD_HHMMSS}/`로 이동한 직후 새 `_workspace/` 재생성
-3. 입력 데이터를 `_workspace/00_input/`에 저장
+### Phase 1: 准备
+1. 分析用户输入，识别 {需要识别的内容}。
+2. 在工作目录中创建 `_workspace/`。
+   - **初次执行**: 创建新的 `_workspace/`。
+   - **新执行**: 归档旧 `_workspace/` 后重新创建。
+3. 将输入数据保存到 `_workspace/00_input/`。
 
-### Phase 2: 팀 구성
-
-1. 팀 생성:
-   ```
+### Phase 2: 组建团队
+1. 创建 team：
+   ```text
    TeamCreate(
      team_name: "{domain}-team",
      members: [
-       { name: "{teammate-1}", agent_type: "{type}", model: "opus", prompt: "{역할 설명 및 작업 지시}" },
-       { name: "{teammate-2}", agent_type: "{type}", model: "opus", prompt: "{역할 설명 및 작업 지시}" },
-       ...
+       { name: "{teammate-1}", agent_type: "{type}", model: "opus", prompt: "{角色说明和任务指令}" },
+       { name: "{teammate-2}", agent_type: "{type}", model: "opus", prompt: "{角色说明和任务指令}" }
      ]
    )
    ```
-
-2. 작업 등록:
-   ```
+2. 注册任务：
+   ```text
    TaskCreate(tasks: [
-     { title: "{작업1}", description: "{상세}", assignee: "{teammate-1}" },
-     { title: "{작업2}", description: "{상세}", assignee: "{teammate-2}" },
-     { title: "{작업3}", description: "{상세}", depends_on: ["{작업1}"] },
-     ...
+     { title: "{任务1}", description: "{详情}", assignee: "{teammate-1}" },
+     { title: "{任务2}", description: "{详情}", assignee: "{teammate-2}" },
+     { title: "{任务3}", description: "{详情}", depends_on: ["{任务1}"] }
    ])
    ```
 
-   > 팀원당 5~6개 작업이 적정. 의존성이 있는 작업은 `depends_on`으로 명시.
+每个成员 5 到 6 个任务较合适。有依赖的任务用 `depends_on` 明确标注。
 
-### Phase 3: {주요 작업 — 예: 조사/생성/분석}
+### Phase 3: {主要任务，例如调研/生成/分析}
+**执行方式：** 成员自协调。
 
-**실행 방식:** 팀원들이 자체 조율
+成员从共享任务列表中认领任务并独立执行。leader 监控进度，必要时介入。
 
-팀원들은 공유 작업 목록에서 작업을 요청(claim)하고 독립적으로 수행한다.
-리더는 진행 상황을 모니터링하며 필요 시 개입한다.
+**成员通信规则：**
+- {teammate-1} 用 SendMessage 把 {信息} 发给 {teammate-2}。
+- {teammate-2} 完成任务后保存结果文件并通知 leader。
+- 成员需要其他成员结果时，用 SendMessage 请求。
 
-**팀원 간 통신 규칙:**
-- {teammate-1}은 {teammate-2}에게 {어떤 정보}를 SendMessage로 전달
-- {teammate-2}는 작업 완료 시 결과를 파일로 저장하고 리더에게 알림
-- 팀원이 다른 팀원의 결과가 필요하면 SendMessage로 요청
+**产物保存：**
 
-**산출물 저장:**
-
-| 팀원 | 출력 경로 |
+| 成员 | 输出路径 |
 |------|----------|
 | {teammate-1} | `_workspace/{phase}_{teammate-1}_{artifact}.md` |
 | {teammate-2} | `_workspace/{phase}_{teammate-2}_{artifact}.md` |
 
-**리더 모니터링:**
-- 팀원이 유휴 상태가 되면 자동 알림 수신
-- 특정 팀원이 막혔을 때 SendMessage로 지시 또는 작업 재할당
-- 전체 진행률은 TaskGet으로 확인
+**leader 监控：**
+- 成员空闲时接收自动通知。
+- 某个成员卡住时，用 SendMessage 指示或重新分配任务。
+- 用 TaskGet 查看整体进度。
 
-### Phase 4: {후속 작업 — 예: 검증/통합}
-1. 모든 팀원의 작업 완료 대기 (TaskGet으로 상태 확인)
-2. 각 팀원의 산출물을 Read로 수집
-3. {통합/검증 로직}
-4. 최종 산출물 생성: `{output-path}/{filename}`
+### Phase 4: {后续任务，例如验证/整合}
+1. 等待所有成员完成任务，用 TaskGet 检查状态。
+2. 用 Read 收集每个成员的产物。
+3. 执行 {整合/验证逻辑}。
+4. 生成最终产物：`{output-path}/{filename}`。
 
-### Phase 5: 정리
-1. 팀원들에게 종료 요청 (SendMessage)
-2. 팀 정리 (TeamDelete)
-3. `_workspace/` 디렉토리 보존 (중간 산출물은 삭제하지 않음 — 사후 검증·감사 추적용)
-4. 사용자에게 결과 요약 보고
+### Phase 5: 清理
+1. 用 SendMessage 请求成员结束。
+2. 用 TeamDelete 清理 team。
+3. 保留 `_workspace/`，中间产物用于后续验证和审计。
+4. 向用户报告结果摘要。
 
-> **팀 재구성이 필요한 경우:** Phase별로 다른 전문가 조합이 필요하면, 현재 팀을 TeamDelete로 정리한 뒤 새 TeamCreate로 다음 Phase의 팀을 구성한다. 이전 팀의 산출물은 `_workspace/`에 보존되므로 새 팀이 Read로 접근 가능.
+如果不同 Phase 需要不同专家组合，先 TeamDelete 当前 team，再 TeamCreate 下一 Phase 的 team。旧 team 产物保存在 `_workspace/`，新 team 可读取。
 
-## 데이터 흐름
+## 数据流
 
+```text
+[leader] -> TeamCreate -> [teammate-1] <-SendMessage-> [teammate-2]
+                         |                              |
+                         v                              v
+                  artifact-1.md                  artifact-2.md
+                         |                              |
+                         +------------ Read ------------+
+                                      v
+                              [leader integrate]
+                                      v
+                                final output
 ```
-[리더] → TeamCreate → [teammate-1] ←SendMessage→ [teammate-2]
-                          │                           │
-                          ↓                           ↓
-                    artifact-1.md              artifact-2.md
-                          │                           │
-                          └───────── Read ────────────┘
-                                     ↓
-                              [리더: 통합]
-                                     ↓
-                              최종 산출물
-```
 
-## 에러 핸들링
+## 错误处理
 
-| 상황 | 전략 |
+| 场景 | 策略 |
 |------|------|
-| 팀원 1명 실패/중지 | 리더가 감지 → SendMessage로 상태 확인 → 재시작 또는 대체 팀원 생성 |
-| 팀원 과반 실패 | 사용자에게 알리고 진행 여부 확인 |
-| 타임아웃 | 현재까지 수집된 부분 결과 사용, 미완료 팀원 종료 |
-| 팀원 간 데이터 충돌 | 출처 명시 후 병기, 삭제하지 않음 |
-| 작업 상태 지연 | 리더가 TaskGet으로 확인 후 수동으로 TaskUpdate |
+| 1 个成员失败或停止 | leader 检测后用 SendMessage 确认状态，再重启或替换成员 |
+| 过半成员失败 | 告知用户并确认是否继续 |
+| 超时 | 使用已收集的部分结果，结束未完成成员 |
+| 成员间数据冲突 | 标注来源并并列保留，不静默删除 |
+| 任务状态延迟 | leader 用 TaskGet 检查，再手动 TaskUpdate |
 
-## 테스트 시나리오
+## 测试场景
 
-### 정상 흐름
-1. 사용자가 {입력}을 제공
-2. Phase 1에서 {분석 결과} 도출
-3. Phase 2에서 팀 구성 ({N}명 팀원 + {M}개 작업)
-4. Phase 3에서 팀원들이 자체 조율하며 작업 수행
-5. Phase 4에서 산출물 통합하여 최종 결과 생성
-6. Phase 5에서 팀 정리
-7. 예상 결과: `{output-path}/{filename}` 생성
+### 正常流程
+1. 用户提供 {输入}。
+2. Phase 1 得到 {分析结果}。
+3. Phase 2 创建 team，包含 {N} 个成员和 {M} 个任务。
+4. Phase 3 成员自协调并执行任务。
+5. Phase 4 整合产物并生成最终结果。
+6. Phase 5 清理 team。
+7. 预期结果：生成 `{output-path}/{filename}`。
 
-### 에러 흐름
-1. Phase 3에서 {teammate-2}가 에러로 중지
-2. 리더가 유휴 알림 수신
-3. SendMessage로 상태 확인 → 재시작 시도
-4. 재시작 실패 시 {teammate-2} 작업을 {teammate-1}에게 재할당
-5. 나머지 결과로 Phase 4 진행
-6. 최종 보고서에 "{teammate-2} 영역 일부 미수집" 명시
+### 错误流程
+1. Phase 3 中 {teammate-2} 因错误停止。
+2. leader 收到空闲/失败通知。
+3. leader 用 SendMessage 确认状态并尝试重启。
+4. 重启失败时，将 {teammate-2} 的任务重新分配给 {teammate-1}。
+5. 使用剩余结果继续 Phase 4。
+6. 最终报告中说明“{teammate-2} 负责区域部分缺失”。
 ```
 
 ---
 
-## 템플릿 B: 서브 에이전트 모드 (대안)
+## 模板 B：Sub-agent 模式
 
-팀 통신 오버헤드가 불필요한 경우. `Agent` 도구로 직접 호출하고 반환값으로 결과를 수집한다.
+适用于不需要团队通信的场景。orchestrator 直接调用 `Agent` 工具，并通过返回值收集结果。
 
 ```markdown
 ---
 name: {domain}-orchestrator
-description: "{도메인} 에이전트를 조율하는 오케스트레이터. {초기 실행 키워드}. 후속 작업 키워드 포함."
+description: "协调 {domain} agents 的 orchestrator。{初始触发关键词}。包含后续任务关键词。"
 ---
 
-## 실행 모드: 서브 에이전트
+## 执行模式：Sub-agents
 
-## 에이전트 구성
+## Agent 配置
 
-| 에이전트 | subagent_type | 역할 | 스킬 | 출력 |
-|---------|--------------|------|------|------|
-| {agent-1} | {빌트인 또는 커스텀} | {역할} | {skill} | {output-file} |
+| Agent | subagent_type | 角色 | Skill | 输出 |
+|-------|---------------|------|-------|------|
+| {agent-1} | {built-in 或 custom} | {角色} | {skill} | {output-file} |
 | {agent-2} | ... | ... | ... | ... |
 
-## 워크플로우
+## 工作流
+### Phase 0: 上下文检查
+与模板 A 相同，按 `_workspace/` 是否存在分支。
 
-### Phase 0: 컨텍스트 확인
-(Template A와 동일 — `_workspace/` 존재 여부 분기)
+### Phase 1: 准备
+1. 分析输入。
+2. 创建 `_workspace/`；新执行时先归档旧 `_workspace/`。
 
-### Phase 1: 준비
-1. 입력 분석
-2. `_workspace/` 생성 (초기 실행 시, 또는 새 실행에서 기존 `_workspace/`를 보관 디렉토리로 이동한 직후)
+### Phase 2: 并行执行
+在单条消息中并行调用 N 个 Agent 工具。
 
-### Phase 2: 병렬 실행
-단일 메시지에서 N개 Agent 도구를 동시 호출:
+| Agent | 输入 | 输出 | model | run_in_background |
+|-------|------|------|-------|-------------------|
+| {agent-1} | {source} | `_workspace/{phase}_{agent}_{artifact}.md` | opus | true |
+| {agent-2} | {source} | `_workspace/{phase}_{agent}_{artifact}.md` | opus | true |
 
-| 에이전트 | 입력 | 출력 | model | run_in_background |
-|---------|------|------|-------|-------------------|
-| {agent-1} | {소스} | `_workspace/{phase}_{agent}_{artifact}.md` | opus | true |
-| {agent-2} | {소스} | `_workspace/{phase}_{agent}_{artifact}.md` | opus | true |
+### Phase 3: 整合
+1. 收集每个 agent 的返回值。
+2. 文件产物用 Read 读取。
+3. 执行整合逻辑并生成最终产物。
 
-### Phase 3: 통합
-1. 각 에이전트의 반환값 수집
-2. 파일 기반 산출물은 Read로 수집
-3. 통합 로직 적용 → 최종 산출물
+### Phase 4: 清理
+1. 保留 `_workspace/`。
+2. 报告结果摘要。
 
-### Phase 4: 정리
-1. `_workspace/` 보존
-2. 결과 요약 보고
-
-## 에러 핸들링
-- 에이전트 1개 실패: 1회 재시도. 재실패 시 누락 명시하고 진행
-- 과반 실패: 사용자에게 알리고 진행 여부 확인
-- 타임아웃: 현재까지 수집된 부분 결과 사용
+## 错误处理
+- 1 个 agent 失败：重试 1 次；再次失败时标明缺口并继续。
+- 过半失败：告知用户并确认是否继续。
+- 超时：使用当前已收集的部分结果。
 ```
 
 ---
 
-## 템플릿 C: 하이브리드 모드
+## 模板 C：Claude Code Hybrid 模式
 
-Phase마다 다른 실행 모드를 사용한다. 각 Phase 상단에 `**실행 모드:** {팀 | 서브}`를 명시한다.
+目标运行时是 Claude Code 且不同 Phase 使用不同执行模式时使用本模板。每个 Phase 顶部必须标明 `**执行模式:** {team | subagent}`。OpenCode 不使用本模板，改用模板 D。
 
 ```markdown
 ---
 name: {domain}-orchestrator
-description: "{도메인} 오케스트레이터 (하이브리드). {키워드}. 후속 작업 키워드 포함."
+description: "{domain} orchestrator，hybrid 模式。{关键词}。包含后续任务关键词。"
 ---
 
-## 실행 모드: 하이브리드
+## 执行模式：Claude Code Hybrid
 
-| Phase | 모드 | 이유 |
+| Phase | 模式 | 原因 |
 |-------|------|------|
-| Phase 2 (병렬 수집) | 서브 에이전트 | 독립 자료 수집, 팀 통신 불필요 |
-| Phase 3 (합의 통합) | 에이전트 팀 | 상충 데이터 토론·합의 필요 |
-| Phase 4 (독립 검증) | 서브 에이전트 | QA 에이전트 1명이 객관 검증 |
+| Phase 2，并行收集 | Sub-agents | 独立资料收集，不需要团队通信 |
+| Phase 3，共识整合 | Claude Code Agent Teams | 需要讨论冲突数据并达成共识 |
+| Phase 4，独立验证 | Sub-agent | 单个 QA agent 客观验证 |
 
-## 워크플로우
+## 工作流
+### Phase 2: 并行资料收集
+**执行模式:** Sub-agents
 
-### Phase 2: 병렬 자료 수집
-**실행 모드:** 서브 에이전트
+在单条消息中用 Agent 工具并行调用 N 个 agents，设置 `run_in_background: true`。每个结果保存到 `_workspace/02_{agent}_raw.md`。
 
-단일 메시지에서 Agent 도구로 N개 에이전트 병렬 호출 (`run_in_background: true`).
-각 결과는 `_workspace/02_{agent}_raw.md`에 저장.
+### Phase 3: 基于共识整合
+**执行模式:** Claude Code Agent Teams
 
-### Phase 3: 합의 기반 통합
-**실행 모드:** 에이전트 팀
+1. 用 `TeamCreate` 创建整合 team，例如 editor + fact-checker + synthesizer。
+2. 用 `TaskCreate` 分配任务，所有成员读取 Phase 2 的 `_workspace/02_*` 文件。
+3. 成员用 `SendMessage` 讨论冲突数据，通过文件产物形成共识。
+4. 生成 `_workspace/03_integrated.md`。
+5. 用 `TeamDelete` 清理 team。
 
-1. `TeamCreate`로 통합 팀 구성 (editor + fact-checker + synthesizer)
-2. `TaskCreate`로 작업 분배 — 모두 Phase 2의 `_workspace/02_*` 파일을 Read
-3. 팀원들이 `SendMessage`로 상충 데이터를 논의, 파일 기반으로 합의안 도출
-4. 최종 통합본 `_workspace/03_integrated.md` 생성
-5. `TeamDelete`로 팀 정리
+### Phase 4: 独立验证
+**执行模式:** Sub-agent
 
-### Phase 4: 독립 검증
-**실행 모드:** 서브 에이전트
-
-단일 QA 서브 에이전트가 `_workspace/03_integrated.md`를 입력으로 받아 검증 보고서 생성.
+单个 QA subagent 读取 `_workspace/03_integrated.md`，生成验证报告。
 ```
 
-**하이브리드 전환 규칙:**
-- 팀 → 서브: 팀을 반드시 `TeamDelete`로 정리한 후 Agent 도구 호출
-- 서브 → 팀: 서브 에이전트의 파일 산출물을 팀원들에게 Read 경로로 전달
-- 팀 → 팀: 이전 팀을 정리한 후 새 `TeamCreate` (세션당 1팀만 활성 가능)
+**Hybrid 转换规则：**
+
+- team -> subagent：必须先 `TeamDelete`，再调用 Agent 工具。
+- subagent -> team：把 subagent 文件产物路径交给 team 成员读取。
+- team -> team：先清理旧 team，再 `TeamCreate` 新 team。每个会话只能有一个活跃 team。
 
 ---
 
-## 작성 원칙
+## 模板 D：OpenCode 模式
 
-1. **실행 모드를 먼저 명시** — 오케스트레이터 상단에 "에이전트 팀" / "서브 에이전트" / "하이브리드" 중 하나 명시. 하이브리드면 Phase별 모드 표 필수
-2. **팀 모드는 TeamCreate/SendMessage/TaskCreate 사용법을 구체적으로** — 팀 구성, 작업 등록, 통신 규칙
-3. **서브 모드는 Agent 도구 파라미터를 완전히 명시** — name, subagent_type, prompt, run_in_background, model
-4. **파일 경로는 절대적으로** — 상대 경로 금지, `_workspace/` 기준 명확한 경로
-5. **Phase 간 의존성 명시** — 어떤 Phase가 어떤 Phase의 결과에 의존하는지. 하이브리드는 모드 전환 지점을 특히 강조
-6. **에러 핸들링은 현실적으로** — "모든 것이 성공한다"고 가정하지 않음
-7. **테스트 시나리오 필수** — 정상 1 + 에러 1 이상
+OpenCode 不提供 Claude Code Agent Teams primitives。orchestrator 调用 subagents，并用 `_workspace/` 文件连接产物。中文用户场景中，agent/skill 正文和测试场景使用中文。
 
-## description 작성 시 후속 작업 키워드
+```markdown
+---
+description: "{domain} OpenCode harness orchestrator。构建/更新/检查 {domain} 智能体团队、OpenCode agents/skills、AGENTS.md 指针时使用。"
+mode: primary
+---
 
-오케스트레이터 description은 초기 실행 키워드만으로는 부족하다. 다음 후속 작업 표현을 반드시 포함하라:
+# {Domain} OpenCode Orchestrator
 
-- 재실행/다시 실행/업데이트/수정/보완
-- "{도메인}의 {부분}만 다시"
-- "이전 결과 기반으로", "결과 개선"
-- 도메인 관련 일상적 요청 (예: 런치 전략 하네스라면 "런치", "홍보", "트렌딩" 등)
+协调 `.opencode/agents/` 中的 specialist subagents 和 `.opencode/skills/` 中的 skills，完成 {domain} 任务。
 
-후속 키워드가 없으면 첫 실행 후 하네스가 사실상 죽은 코드가 된다.
+## 执行模式：OpenCode orchestrator + subagents
 
-## 실제 오케스트레이터 참고
+OpenCode 不使用 `TeamCreate`、`SendMessage`、`TaskCreate`、`TaskUpdate`、`TeamDelete` 或 `## 团队通信协议`。所有协作状态写入 `_workspace/` 文件。每个 subagent 读取指定输入文件，并写入指定输出文件。
 
-팬아웃/팬인 패턴의 오케스트레이터 기본 구조:
-준비 → Phase 0(컨텍스트 확인) → TeamCreate + TaskCreate → N개 팀원 병렬 실행 → Read + 통합 → 정리.
-`references/team-examples.md`의 리서치 팀 예시를 참조.
+## Agent 配置
+
+| Agent | mode | 角色 | Skill | 输出 |
+|-------|------|------|-------|------|
+| {agent-1} | subagent | {角色} | {skill} | `_workspace/01_{agent-1}.md` |
+| {agent-2} | subagent | {角色} | {skill} | `_workspace/01_{agent-2}.md` |
+
+## 工作流
+### Phase 0: 上下文检查
+1. 检查 `_workspace/` 是否存在。
+2. 在局部重跑、新执行、初次执行之间分支。
+3. 如果已有产物，把相关文件路径写入 subagent prompt。
+
+### Phase 1: 准备
+1. 分析用户请求。
+2. 将输入摘要保存到 `_workspace/00_input.md`。
+3. 将任务列表和负责 agent 写入 `_workspace/tasks.md`。
+
+### Phase 2: 执行 subagents
+对每个 subagent 明确：
+- 要读取的输入文件。
+- 要写入的输出文件。
+- 要使用的 skill。
+- 失败时记录的 fallback 格式。
+
+### Phase 3: 整合
+1. 检查所有输出文件是否存在。
+2. 缺失文件重试 1 次。
+3. 只读取成功输出并整合，缺失区域在最终结果中说明。
+
+### Phase 4: 验证
+1. 验证边界和数据流。
+2. 中文请求的最终用户可见结果也用中文。
+3. 确认 OpenCode 产物中没有 Claude-only primitives。
+
+## 数据流
+```text
+用户请求
+  -> _workspace/00_input.md
+  -> subagents read input + write artifacts
+  -> orchestrator reads artifacts
+  -> final output
+```
+
+## 测试场景
+### 正常流程
+1. 用户输入：“为这个项目配置一个代码审查团队”。
+2. 生成 `.opencode/agents/` 和 `.opencode/skills/`。
+3. 更新 `AGENTS.md` 指针。
+4. 输出最终说明，并提醒重启 OpenCode。
+
+### 错误流程
+1. 某个 subagent 未生成输出文件。
+2. orchestrator 重试一次。
+3. 仍失败则整合其他结果，并在最终报告中说明缺口。
+```
+
+---
+
+## 写作原则
+
+1. **先标明执行模式。** orchestrator 顶部必须写明 Agent Teams、Sub-agents、Hybrid 或 OpenCode。Hybrid 必须有 Phase 模式表。
+2. **team 模式具体写出 `TeamCreate`、`SendMessage`、`TaskCreate` 用法。** 包括 team 配置、任务注册和通信规则。
+3. **subagent 模式完整写出 Agent 参数。** 包括 name、subagent_type、prompt、run_in_background、model。
+4. **文件路径必须明确。** 以 `_workspace/` 为基准，不写含糊相对路径。
+5. **明确 Phase 间依赖。** 写清哪个 Phase 依赖哪个 Phase 的结果。Hybrid 特别强调模式切换点。
+6. **错误处理要现实。** 不假设所有事情都会成功。
+7. **测试场景必需。** 至少 1 个正常流程和 1 个错误流程。
+8. **OpenCode 产物禁止 Claude-only primitives。** `TeamCreate`、`SendMessage`、`TaskCreate`、`TaskUpdate`、`TeamDelete` 和 `## 团队通信协议` 只用于 Claude Code 模板。
+
+## Description 中的后续任务关键词
+
+orchestrator description 不能只覆盖初次执行。必须加入以下后续表达：
+
+- 重新执行、再次运行、更新、修改、补充。
+- “只重做 {domain} 的 {部分}”。
+- “基于之前结果”、“改进结果”。
+- 领域内日常请求，例如 launch strategy harness 应包含“发布”、“推广”、“trending”等。
+
+没有后续关键词时，harness 在第一次运行后会变成难以触发的死代码。
+
+## 实际 Orchestrator 参考
+
+Fan-out/Fan-in 模式的基本结构：
+
+准备 -> Phase 0 上下文检查 -> TeamCreate + TaskCreate -> N 个成员并行执行 -> Read + 整合 -> 清理。
+
+参考 `references/team-examples.md` 中的 research team 示例。
